@@ -8,6 +8,12 @@ A Next.js blog with a built-in publishing workspace. Write Markdown, import note
 
 [Local setup](#local-setup) · [First article](#first-article) · [Cloudflare deployment](#cloudflare-deployment) · [Troubleshooting](#troubleshooting) · [Source guide](#source-guide)
 
+## Reading long articles
+
+Article and project pages reserve space while formatting and show “Loading article”. If formatting fails, the reader displays wrapped plain text. All six heading levels scale with the text size. The smallest heading is 1.05 times the body size.
+
+The desktop outline moves one heading at a time when the active entry reaches the third visible position from either edge. Fast scrolling targets the latest section. With reduced motion enabled, the outline moves instantly. Phones keep the expandable inline outline.
+
 ## Features
 
 | Area | Included |

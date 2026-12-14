@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { TocItem } from "@/lib/markdown";
 import { useMarkdownDocument } from "./markdown-document";
@@ -34,7 +34,7 @@ function Outline({ nodes, active }: { nodes: Branch[]; active?: string }) {
           <li key={id}>
             <div className="flex items-center">
               <a className="toc-link min-w-0 flex-1 break-words" href={`#${encodeURIComponent(id)}`}
-                data-active={active === id} aria-current={active === id ? "location" : undefined}>
+                data-heading={id} data-active={active === id} aria-current={active === id ? "location" : undefined}>
                 {text}
               </a>
               {children.length > 0 && (
@@ -73,25 +73,96 @@ export function Toc({
   const nodes = useMemo(() => outline(items), [items]);
   const [activeId, setActiveId] = useState<string>(items[0]?.id ?? "");
 
+  const list = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    if (variant !== "sidebar" || items.length === 0) return;
+    const box = list.current;
+    const body = box?.closest(".article-detail-grid")?.querySelector(".article-body");
+    if (!box || !body) return;
+    const headings = Array.from(body.querySelectorAll<HTMLElement>(":is(h1,h2,h3,h4,h5,h6)[id]"));
+    if (!headings.length) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible.length > 0) setActiveId(visible[0].target.id);
-      },
-      { rootMargin: "-88px 0px -68% 0px", threshold: [0, 1] },
-    );
+    let frame = 0, motion = 0, previous = -1;
+    const stop = () => cancelAnimationFrame(motion);
+    let rows: HTMLElement[] = [];
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      frame = 0;
+      if (!rows.length) return;
+      // Binary search also handles jumps that skip entire sections.
+      const line = parseFloat(getComputedStyle(headings[0]).scrollMarginTop) + 2;
+      let lo = 0, hi = headings.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (headings[mid].getBoundingClientRect().top <= line) lo = mid + 1;
+        else hi = mid;
+      }
+      const index = body.getBoundingClientRect().bottom <= innerHeight && scrollY > 0
+        ? headings.length - 1 : Math.max(0, lo - 1);
+      if (index === previous) return;
+      stop();
+      previous = index;
+      const id = headings[index].id;
+      setActiveId(id);
+      const row = rows.findIndex(link => link.dataset.heading === id);
+      if (row < 0 || box.scrollHeight <= box.clientHeight) return;
 
-    for (const item of items) {
-      const element = document.getElementById(item.id);
-      if (element) observer.observe(element);
-    }
-    return () => observer.disconnect();
-  }, [items, variant]);
+      // Leave three full neighbours on each side. Round to actual row edges
+      // so a wrapped title still counts as one step.
+      const origin = box.getBoundingClientRect().top - box.scrollTop;
+      const bounds = (i: number) => rows[i].parentElement!.getBoundingClientRect();
+      const top = (i: number) => bounds(i).top - origin;
+      const before = top(Math.max(0, row - 3));
+      const after = bounds(Math.min(rows.length - 1, row + 3)).bottom - origin - box.clientHeight;
+      let target = box.scrollTop;
+      if (after > before) {
+        target = top(row) - box.clientHeight / 3;
+      } else if (after > target + .5) {
+        let first = row;
+        while (first > 0 && top(first - 1) >= after - .5) first--;
+        target = top(first);
+      } else if (before < target - .5) {
+        target = before;
+      }
+      // Bound the duration even when a jump spans hundreds of headings.
+      const start = box.scrollTop;
+      const delta = Math.min(box.scrollHeight - box.clientHeight, Math.max(0, target)) - start;
+      if (Math.abs(delta) < .5) return;
+      const time = performance.now();
+      const tick = (now: number) => {
+        const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (now - time) / 190));
+        box.scrollTop = start + delta * (1 - (1 - t) ** 3);
+        if (t < 1) motion = requestAnimationFrame(tick);
+      };
+      tick(time);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const refresh = () => {
+      rows = Array.from(box.querySelectorAll<HTMLElement>(".toc-link"))
+        .filter(link => link.getClientRects().length > 0);
+      previous = -1;
+      schedule();
+    };
+    const resize = new ResizeObserver(refresh);
+    resize.observe(box);
+    resize.observe(box.firstElementChild!);
+    resize.observe(body);
+    box.addEventListener("wheel", stop, { passive: true });
+    box.addEventListener("pointerdown", stop);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", refresh);
+    return () => {
+      cancelAnimationFrame(frame);
+      stop();
+      box.removeEventListener("wheel", stop);
+      box.removeEventListener("pointerdown", stop);
+      resize.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", refresh);
+    };
+  }, [items]);
 
   if (items.length < 2) return null;
 
@@ -114,7 +185,7 @@ export function Toc({
   return (
     <nav aria-label={t("Table of contents")} className="sticky top-[calc(var(--header-h)_+_1rem)] hidden lg:block">
       <p className="label mb-4">{t("On this page")}</p>
-      <div className="max-h-[62vh] overflow-y-auto pr-2">
+      <div ref={list} className="max-h-[62vh] overflow-y-auto pr-2">
         <Outline nodes={nodes} active={activeId || items[0]?.id} />
       </div>
 

@@ -3,10 +3,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { renderDocument, type ReaderDocument as RenderedDoc } from "@/lib/render-document";
+import { useTranslations } from "@/lib/i18n/client";
 
 const MarkdownContext = createContext<RenderedDoc | null>(null);
 
 export function MarkdownDocument({ markdown, children }: { markdown: string; children: ReactNode }) {
+  const t = useTranslations();
   const [rendered, setRendered] = useState<{ source: string; doc: RenderedDoc | null }>();
 
   useEffect(() => {
@@ -29,16 +31,34 @@ export function MarkdownDocument({ markdown, children }: { markdown: string; chi
     }
   }, [current]);
 
-  const escaped = markdown.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  if (!current?.doc) {
+    const plain = "max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed";
+    return (
+      <div className="detail-grid article-detail-grid">
+        <div className="min-w-0">
+          {current ? (
+            <>
+              <p role="status" className="mb-6 text-muted">{t("Showing plain text because formatting failed.")}</p>
+              <pre className={plain}>{markdown}</pre>
+            </>
+          ) : (
+            <>
+              <div role="status" className="flex min-h-[80svh] items-start justify-center gap-3 border-t border-line/10 pt-[12svh] text-sm text-muted">
+                <span aria-hidden="true" className="size-5 rounded-full border-2 border-line/20 border-t-accent motion-safe:animate-spin" />
+                {t("Loading article")}
+              </div>
+              <noscript dangerouslySetInnerHTML={{ __html:
+                `<style>.article-detail-grid [role=status]{display:none}</style><pre class="${plain}">${markdown.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</pre>`
+              }} />
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <MarkdownContext.Provider value={current?.doc ?? null}>
+    <MarkdownContext.Provider value={current.doc}>
       {children}
-      <noscript
-        dangerouslySetInnerHTML={{ __html: `<pre class="whitespace-pre-wrap break-words">${escaped}</pre>` }}
-      />
-      {current && !current.doc && (
-        <pre className="whitespace-pre-wrap break-words">{markdown}</pre>
-      )}
     </MarkdownContext.Provider>
   );
 }

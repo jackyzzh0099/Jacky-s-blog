@@ -306,6 +306,8 @@ export const messages: Record<string, string> = {
   "sections": "节",
   "Table of contents": "文章目录",
   "On this page": "本页目录",
+  "Loading article": "文章加载中",
+  "Showing plain text because formatting failed.": "文章排版失败，已显示纯文本。",
   "Back to top": "返回顶部",
   "Share": "分享",
   "Share on X": "分享到 X",
