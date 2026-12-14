@@ -1,11 +1,14 @@
+import { getAbsoluteUrl } from "@/lib/absolute-url";
 import type { Metadata, Viewport } from "next";
 
 import "./globals.css";
+import "./editorial.css";
 import "katex/dist/katex.min.css";
 
 import { SiteChrome } from "@/components/site/site-chrome";
+import { LanguageProvider } from "@/lib/i18n/client";
+import { getTranslations } from "@/lib/i18n/server";
 import { getSiteSettings, socialLinks } from "@/lib/site";
-import { absoluteUrl } from "@/lib/utils";
 
 const themeScript = `
 (function() {
@@ -22,6 +25,43 @@ const themeScript = `
 })();
 `;
 
+const assetRecoveryScript = `
+(() => {
+  const recover = () => {
+    if (location.pathname.startsWith("/admin")) return;
+    try {
+      const key = "jb-asset-retry:" + location.pathname;
+      const now = Date.now();
+      if (now - Number(sessionStorage.getItem(key)) < 60000) return;
+      sessionStorage.setItem(key, String(now));
+      location.reload();
+    } catch {}
+  };
+  const isChunkFailure = error => error?.name === "ChunkLoadError" ||
+    /Loading (?:CSS )?chunk .* failed|Failed to fetch dynamically imported module/i.test(error?.message || "");
+  const isStatic = url => url.startsWith(location.origin + "/_next/static/");
+  window.addEventListener("error", event => {
+    const target = event.target;
+    const asset = target instanceof HTMLScriptElement ? target.src :
+      target instanceof HTMLLinkElement && target.rel === "stylesheet" ? target.href : "";
+    if (isStatic(asset) || isChunkFailure(event.error)) recover();
+  }, true);
+  document.addEventListener("DOMContentLoaded", () => {
+    // An early stylesheet can fail before the inline listener runs.
+    for (const stylesheet of document.querySelectorAll('link[rel="stylesheet"]')) {
+      if (isStatic(stylesheet.href) && !stylesheet.disabled && !stylesheet.sheet) {
+        recover();
+        break;
+      }
+    }
+  }, { once: true });
+  window.addEventListener("unhandledrejection", event => {
+    if (isChunkFailure(event.reason)) recover();
+  });
+  window.addEventListener("jb:asset-retry", recover);
+})();
+`;
+
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#08090B" },
@@ -32,16 +72,18 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const site = getSiteSettings();
+  const t = await getTranslations();
+  const absoluteUrl = await getAbsoluteUrl();
+  const site = await getSiteSettings();
   const url = absoluteUrl("/");
 
   return {
     metadataBase: new URL(url),
     title: {
-      default: `${site.name} — ${site.tagline}`,
+      default: `${site.name} — ${t(site.tagline)}`,
       template: `%s — ${site.name}`,
     },
-    description: site.description,
+    description: t(site.description),
     applicationName: site.name,
     authors: [{ name: site.author, url: absoluteUrl("/about") }],
     creator: site.author,
@@ -60,17 +102,16 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       type: "website",
-      locale: "en_US",
+      locale: t.language === "zh" ? "zh_CN" : "en_US",
       url,
       siteName: site.name,
-      title: `${site.name} — ${site.tagline}`,
-      description: site.description,
+      title: `${site.name} — ${t(site.tagline)}`,
+      description: t(site.description),
     },
     twitter: {
       card: "summary_large_image",
-      title: `${site.name} — ${site.tagline}`,
-      description: site.description,
-      creator: "@jacky",
+      title: `${site.name} — ${t(site.tagline)}`,
+      description: t(site.description),
     },
     robots: {
       index: true,
@@ -83,15 +124,17 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const site = getSiteSettings();
+  const site = await getSiteSettings();
+  const t = await getTranslations();
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={t.language === "zh" ? "zh-CN" : "en"} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: assetRecoveryScript }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
@@ -104,12 +147,14 @@ export default function RootLayout({
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:bg-fg focus:px-4 focus:py-2 focus:text-sm focus:text-bg"
         >
-          Skip to content
+          {t("Skip to content")}
         </a>
 
-        <SiteChrome site={site} links={socialLinks(site)}>
-          {children}
-        </SiteChrome>
+        <LanguageProvider language={t.language}>
+          <SiteChrome site={site} links={socialLinks(site)}>
+            {children}
+          </SiteChrome>
+        </LanguageProvider>
       </body>
     </html>
   );

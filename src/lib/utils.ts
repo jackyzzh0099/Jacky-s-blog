@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { Language } from "./i18n/catalog";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -26,48 +27,57 @@ export function toDate(value: string | Date | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** `11 Nov 2026` — used in dense metadata rows. */
-export function formatDate(value: string | Date | null | undefined): string {
+function calendarDate(value: string | Date | null | undefined) {
   const date = toDate(value);
+  // Display publication dates in Shanghai time, including late-night edits.
+  return date && new Date(date.getTime() + 8 * 3600_000);
+}
+
+/** `11 Nov 2026` — used in dense metadata rows. */
+export function formatDate(value: string | Date | null | undefined, language: Language = "en"): string {
+  const date = calendarDate(value);
   if (!date) return "—";
+  if (language === "zh") return `${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
 /** `NOV 11, 2026` — monospaced label variant. */
-export function formatDateUpper(value: string | Date | null | undefined): string {
-  const date = toDate(value);
+export function formatDateUpper(value: string | Date | null | undefined, language: Language = "en"): string {
+  if (language === "zh") return formatDate(value, language);
+  const date = calendarDate(value);
   if (!date) return "—";
   return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}`.toUpperCase();
 }
 
 /** `2026-11-11` */
 export function formatDateISO(value: string | Date | null | undefined): string {
-  const date = toDate(value);
+  const date = calendarDate(value);
   if (!date) return "";
   return date.toISOString().slice(0, 10);
 }
 
 /** `2026.11` — archive grouping. */
 export function formatMonth(value: string | Date | null | undefined): string {
-  const date = toDate(value);
+  const date = calendarDate(value);
   if (!date) return "—";
   return `${date.getUTCFullYear()}.${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-export function relativeTime(value: string | Date | null | undefined): string {
+export function relativeTime(value: string | Date | null | undefined, language: Language = "en"): string {
   const date = toDate(value);
   if (!date) return "—";
   const diff = Date.now() - date.getTime();
   const minutes = Math.round(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return language === "zh" ? "刚刚" : "just now";
+  if (minutes < 60) return language === "zh" ? `${minutes} 分钟前` : `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return language === "zh" ? `${hours} 小时前` : `${hours}h ago`;
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
+  if (days < 30) return language === "zh" ? `${days} 天前` : `${days}d ago`;
   const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.round(months / 12)}y ago`;
+  if (months < 12) return language === "zh" ? `${months} 个月前` : `${months}mo ago`;
+  const years = Math.round(months / 12);
+  return language === "zh" ? `${years} 年前` : `${years}y ago`;
 }
 
 /**
@@ -91,6 +101,15 @@ export function estimateReadingTime(markdown: string): number {
   return Math.max(1, Math.round(minutes));
 }
 
+// OpenNext can pass a percent-encoded path segment while D1 stores Unicode.
+export function decodeRouteSlug(slug: string): string {
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return slug;
+  }
+}
+
 export function slugify(input: string): string {
   return input
     .trim()
@@ -105,13 +124,6 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-export function absoluteUrl(path = "/"): string {
-  const base =
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    "http://localhost:3000";
-  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 export function truncate(text: string, length = 160): string {

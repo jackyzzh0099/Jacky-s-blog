@@ -39,8 +39,10 @@ export async function uploadMedia(formData: FormData): Promise<UploadResult> {
   const errors: string[] = [];
 
   for (const file of files) {
+    let storedKey: string | undefined;
     try {
       const stored = await saveUpload(file);
+      storedKey = stored.key;
       const item: MediaItem = {
         id: crypto.randomUUID(),
         storage_key: stored.key,
@@ -56,13 +58,14 @@ export async function uploadMedia(formData: FormData): Promise<UploadResult> {
         created_at: new Date().toISOString(),
       };
 
-      run(
+      await run(
         `INSERT INTO media (id, storage_key, original_name, filename, url, mime, size, width, height, alt, folder, created_at)
          VALUES (@id, @storage_key, @original_name, @filename, @url, @mime, @size, @width, @height, @alt, @folder, @created_at)`,
         item as unknown as Record<string, unknown>,
       );
       items.push(item);
     } catch (error) {
+      if (storedKey) await removeUpload(storedKey).catch(() => undefined);
       errors.push(
         `${file.name}: ${error instanceof Error ? error.message : "upload failed"} (${formatBytes(file.size)})`,
       );
@@ -87,7 +90,7 @@ export async function updateMediaMeta(
   const parsed = mediaPatch.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid media details." };
 
-  updateMedia(parsed.data.id, {
+  await updateMedia(parsed.data.id, {
     alt: parsed.data.alt,
     original_name: parsed.data.original_name,
     folder: parsed.data.folder,
@@ -101,10 +104,10 @@ export async function deleteMediaItem(
 ): Promise<{ ok: boolean; error?: string; inUse?: number }> {
   await assertUser();
 
-  const row = one<MediaItem>(`SELECT * FROM media WHERE id = ?`, [id]);
+  const row = await one<MediaItem>(`SELECT * FROM media WHERE id = ?`, [id]);
   if (!row) return { ok: false, error: "Media not found." };
 
-  const usage = one<{ n: number }>(
+  const usage = await one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM posts WHERE cover = ?`,
     [row.url],
   );
@@ -119,22 +122,22 @@ export async function deleteMediaItem(
   try {
     await removeUpload(row.storage_key);
   } catch {
-    /* the file may already be gone — the row should still be removed */
+    return { ok: false, error: "Could not delete the file. Try again." };
   }
 
-  deleteMediaRow(id);
+  await deleteMediaRow(id);
   revalidatePath("/admin/media");
   return { ok: true };
 }
 
 export async function listMediaForPicker(query = ""): Promise<MediaItem[]> {
   await assertUser();
-  return listMedia(query);
+  return await listMedia(query);
 }
 
 export async function mediaUsage(): Promise<Record<string, number>> {
   await assertUser();
-  const rows = all<{ cover: string; n: number }>(
+  const rows = await all<{ cover: string; n: number }>(
     `SELECT cover, COUNT(*) AS n FROM posts WHERE cover IS NOT NULL GROUP BY cover`,
   );
   return Object.fromEntries(rows.map((row) => [row.cover, row.n]));

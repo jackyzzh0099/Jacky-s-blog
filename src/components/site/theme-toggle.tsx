@@ -2,6 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 
 type Theme = "dark" | "light";
 
@@ -11,6 +12,7 @@ function readTheme(): Theme {
 }
 
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+  const t = useTranslations();
   const [theme, setTheme] = useState<Theme>("dark");
   const [mounted, setMounted] = useState(false);
 
@@ -32,7 +34,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     setTheme(next);
   }
 
-  const label = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  const label = theme === "dark" ? t("Switch to light theme") : t("Switch to dark theme");
 
   return (
     <button
@@ -43,7 +45,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       className={
         compact
           ? "flex h-8 w-8 items-center justify-center rounded-sm text-muted transition-colors hover:bg-line/5 hover:text-fg"
-          : "flex h-9 w-9 items-center justify-center rounded-sm border border-line/10 text-muted transition-colors hover:border-line/20 hover:text-fg"
+          : "flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-sm border border-line/10 text-muted transition-colors hover:border-line/20 hover:text-fg"
       }
     >
       {mounted && theme === "light" ? (

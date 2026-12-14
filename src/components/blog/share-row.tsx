@@ -2,8 +2,10 @@
 
 import { Check, Link2, Mail } from "lucide-react";
 import { useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function ShareRow({ url, title }: { url: string; title: string }) {
+  const t = useTranslations();
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -22,7 +24,7 @@ export function ShareRow({ url, title }: { url: string; title: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="mr-1 font-mono text-[9.5px] uppercase tracking-[0.16em] text-faint">
-        Share
+        {t("Share")}
       </span>
 
       <button
@@ -35,7 +37,7 @@ export function ShareRow({ url, title }: { url: string; title: string }) {
         ) : (
           <Link2 className="h-3 w-3" />
         )}
-        {copied ? "Copied" : "Copy link"}
+        {copied ? t("Copied") : t("Copy link")}
       </button>
 
       <a
@@ -47,7 +49,7 @@ export function ShareRow({ url, title }: { url: string; title: string }) {
         <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor" aria-hidden="true">
           <path d="M18.9 2H22l-6.8 7.8L23 22h-6.3l-4.9-6.4L6 22H2.9l7.3-8.3L1.6 2H8l4.4 5.9L18.9 2Zm-1.1 18h1.7L7.1 3.8H5.3L17.8 20Z" />
         </svg>
-        Share on X
+        {t("Share on X")}
       </a>
 
       <a
@@ -55,7 +57,7 @@ export function ShareRow({ url, title }: { url: string; title: string }) {
         className="inline-flex h-8 items-center gap-1.5 rounded-[3px] border border-line/10 px-2.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted transition-colors hover:border-line/25 hover:text-fg"
       >
         <Mail className="h-3 w-3" />
-        Email
+        {t("Email")}
       </a>
     </div>
   );

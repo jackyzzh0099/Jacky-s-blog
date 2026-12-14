@@ -7,8 +7,11 @@ import { useState, useTransition } from "react";
 import { InlineNotice } from "./bits";
 import { saveSettings } from "@/lib/actions/settings";
 import type { SiteSettings } from "@/lib/site";
+import { useTranslations } from "@/lib/i18n/client";
 
-const GROUPS: { title: string; fields: { key: keyof SiteSettings; label: string; hint?: string; area?: boolean }[] }[] = [
+type TextSetting = Exclude<keyof SiteSettings, "markdownHeadingColors">;
+
+const GROUPS: { title: string; fields: { key: TextSetting; label: string; hint?: string; area?: boolean }[] }[] = [
   {
     title: "Identity",
     fields: [
@@ -37,6 +40,7 @@ const GROUPS: { title: string; fields: { key: keyof SiteSettings; label: string;
 ];
 
 export function SettingsForm({ settings }: { settings: SiteSettings }) {
+  const t = useTranslations();
   const router = useRouter();
   const [values, setValues] = useState<SiteSettings>(settings);
   const [pending, startTransition] = useTransition();
@@ -49,7 +53,7 @@ export function SettingsForm({ settings }: { settings: SiteSettings }) {
       onSubmit={(event) => {
         event.preventDefault();
         startTransition(async () => {
-          const result = await saveSettings(values as unknown as Record<string, string>);
+          const result = await saveSettings({ ...values });
           if (!result.ok) {
             setNotice({ tone: "error", text: result.error ?? "Could not save." });
             return;
@@ -61,24 +65,24 @@ export function SettingsForm({ settings }: { settings: SiteSettings }) {
     >
       {notice && (
         <div className="mb-4">
-          <InlineNotice tone={notice.tone}>{notice.text}</InlineNotice>
+          <InlineNotice tone={notice.tone}>{t(notice.text)}</InlineNotice>
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         {GROUPS.map((group) => (
-          <section key={group.title}>
-            <h2 className="border-b border-line/[0.08] pb-2.5 text-[13px] font-medium text-fg">
-              {group.title}
+          <section key={t(group.title)} className="min-w-0 rounded-lg border border-line/[0.09] bg-card p-4 sm:p-5">
+            <h2 className="border-b border-line/[0.08] pb-2.5 text-base font-semibold text-fg">
+              {t(group.title)}
             </h2>
             <div className="mt-4 space-y-3">
               {group.fields.map((field) => (
                 <label key={field.key} className="block">
-                  <span className="mb-1.5 flex items-baseline justify-between font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                    {field.label}
+                  <span className="mb-1.5 flex flex-wrap items-baseline justify-between gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
+                    {t(field.label)}
                     {field.hint && (
                       <span className="normal-case tracking-normal text-faint/70">
-                        {field.hint}
+                        {t(field.hint)}
                       </span>
                     )}
                   </span>
@@ -107,13 +111,36 @@ export function SettingsForm({ settings }: { settings: SiteSettings }) {
         ))}
       </div>
 
-      <div className="mt-8 flex items-center gap-3 border-t border-line/[0.08] pt-4">
+      <section className="mt-4 rounded-lg border border-line/[0.09] bg-card p-4 sm:p-5">
+        <h2 className="border-b border-line/[0.08] pb-2.5 text-base font-semibold text-fg">
+          {t("Appearance")}
+        </h2>
+        <label className="mt-4 block max-w-sm">
+          <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
+            {t("Markdown heading colors")}
+          </span>
+          <select
+            name="markdownHeadingColors"
+            value={values.markdownHeadingColors}
+            onChange={(event) => {
+              const markdownHeadingColors = event.target.value === "colorful" ? "colorful" : "default";
+              setValues((prev) => ({ ...prev, markdownHeadingColors }));
+            }}
+            className="field h-8 text-[12px]"
+          >
+            <option value="default">{t("Default (body text color)")}</option>
+            <option value="colorful">{t("Color by heading level (H1–H6)")}</option>
+          </select>
+        </label>
+      </section>
+
+      <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line/[0.08] pt-4">
         <button type="submit" disabled={pending} className="btn btn-primary h-8 text-[11.5px]">
           {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-          Save settings
+          {t("Save settings")}
         </button>
         <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-          Changes apply to every page immediately
+          {t("Changes apply to every page immediately")}
         </span>
       </div>
     </form>

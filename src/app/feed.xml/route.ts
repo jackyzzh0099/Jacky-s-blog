@@ -1,6 +1,7 @@
-import { listAllPublishedDeep } from "@/lib/db/queries";
+import { createTranslator } from "@/lib/i18n/catalog";
+import { getAbsoluteUrl } from "@/lib/absolute-url";
+import { latestFeedEntries } from "@/lib/db/queries";
 import { getSiteSettings } from "@/lib/site";
-import { absoluteUrl } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +13,10 @@ const escapeXml = (value: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 
-export function GET() {
-  const site = getSiteSettings();
-  const posts = listAllPublishedDeep().slice(0, 30);
+export async function GET() {
+  const absoluteUrl = await getAbsoluteUrl();
+  const site = await getSiteSettings();
+  const posts = await latestFeedEntries();
 
   const items = posts
     .map((post) => {
@@ -37,8 +39,8 @@ ${post.tags.map((tag) => `      <category>${escapeXml(tag.name)}</category>`).jo
   <channel>
     <title>${escapeXml(site.name)}</title>
     <link>${absoluteUrl("/")}</link>
-    <description>${escapeXml(site.description)}</description>
-    <language>en</language>
+    <description>${escapeXml(createTranslator("zh")(site.description))}</description>
+    <language>zh-CN</language>
     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
     <atom:link href="${absoluteUrl("/feed.xml")}" rel="self" type="application/rss+xml"/>
 ${items}

@@ -2,123 +2,98 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FileText, FolderGit2 } from "lucide-react";
 
+import { EmptyState } from "@/components/site/empty-state";
 import { PageHeader } from "@/components/site/page-header";
-import { Reveal } from "@/components/site/reveal";
-import { getArchive } from "@/lib/db/queries";
-import { formatDate } from "@/lib/utils";
+import { getArchive, type ArchiveMonth } from "@/lib/db/queries";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Archive",
-  description:
-    "Everything on this site, ordered by time — articles, project notes and the occasional draft.",
-  alternates: { canonical: "/archive" },
-};
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return {
+    title: t("Archive"),
+    description: t("Published articles and projects in reverse chronological order."),
+    alternates: { canonical: "/archive" },
+  };
+}
 
-export default function ArchivePage() {
-  const archive = getArchive();
+const day = new Intl.DateTimeFormat("en-US", { day: "2-digit", timeZone: "Asia/Shanghai" });
+
+function monthEntries(month: ArchiveMonth) {
+  return [
+    ...month.posts.map((post) => ({
+      href: "/blog/" + post.slug,
+      title: post.title,
+      date: post.published_at ?? post.created_at,
+      field: post.field ?? "Article",
+      Icon: FileText,
+    })),
+    ...month.projects.map((project) => ({
+      href: "/projects/" + project.slug,
+      title: project.title,
+      date: project.updated_at ?? project.created_at,
+      field: "Project",
+      Icon: FolderGit2,
+    })),
+  ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.title.localeCompare(b.title));
+}
+
+export default async function ArchivePage() {
+  const t = await getTranslations();
+  const archive = await getArchive();
   const total = archive.reduce((sum, year) => sum + year.count, 0);
 
   return (
-    <div className="container-page pb-10">
+    <div className="container-page page-shell">
       <PageHeader
-        eyebrow="Index / Chronology"
-        title="Archive"
-        description="The full record, newest first. Entries are grouped by the month they were published or last materially updated."
-        meta={
-          <>
-            {total} entries
-            <br />
-            {archive.length} years
-          </>
-        }
+        eyebrow={t("Chronology")}
+        title={t("Archive")}
+        description={t("Published articles and projects, grouped by month and ordered newest first.")}
+        meta={t.count(total, "entry", "entries")}
       />
-
-      <div className="mt-4">
-        {archive.map((year) => (
-          <section
-            key={year.year}
-            className="grid gap-8 border-b border-line/[0.08] py-10 md:grid-cols-12 md:gap-10"
-          >
-            <div className="md:col-span-3">
-              <div className="md:sticky md:top-24">
-                <h2 className="text-[34px] font-semibold leading-none tracking-tighter tabular text-fg">
-                  {year.year}
-                </h2>
-                <p className="mt-2 font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
-                  {String(year.count).padStart(2, "0")} entries
-                </p>
+      {archive.length === 0 && <EmptyState title={t("No entries yet")} />}
+      {archive.map((year) => (
+        <section
+          key={year.year}
+          className="grid min-w-0 gap-6 border-b border-line/[0.09] py-8 sm:py-10 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-12"
+        >
+          <div className="self-start lg:sticky lg:top-[calc(var(--header-h)_+_1.5rem)]">
+            <h2 className="text-[clamp(2.25rem,4vw,3.75rem)] font-semibold leading-none tracking-tight tabular-nums">
+              {year.year}
+            </h2>
+            <p className="label mt-2">{t.count(year.count, "entry", "entries")}</p>
+          </div>
+          <div className="min-w-0 space-y-7 lg:space-y-9">
+            {year.months.map((month) => (
+              <div key={month.key} className="grid min-w-0 gap-2 md:grid-cols-[7rem_minmax(0,1fr)] md:gap-5">
+                <h3 className="label pt-2 text-muted">
+                  {t.language === "zh" ? `${Number(month.key.slice(-2))}月` : month.label}
+                </h3>
+                <ol className="archive-entries min-w-0 divide-y divide-line/[0.08]">
+                  {monthEntries(month).map(({ href, title, date, field, Icon }) => (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        className="index-row group grid min-w-0 grid-cols-[2ch_1rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 px-2 py-3 sm:grid-cols-[2ch_1rem_minmax(0,1fr)_minmax(0,9rem)] sm:gap-x-3 sm:px-3"
+                      >
+                        <time dateTime={date} className="font-mono text-xs tabular-nums text-faint">
+                          {day.format(new Date(date))}
+                        </time>
+                        <Icon className="relative top-0.5 h-3.5 w-3.5 text-faint" aria-hidden="true" />
+                        <span className="min-w-0 break-words text-sm font-medium group-hover:text-accent">{title}</span>
+                        <span className="col-start-3 break-words text-xs text-faint sm:col-start-4 sm:text-right">
+                          {t(field)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
               </div>
-            </div>
-
-            <div className="space-y-9 md:col-span-9">
-              {year.months.map((month) => (
-                <Reveal key={month.key}>
-                  <div className="grid gap-4 sm:grid-cols-[92px_minmax(0,1fr)]">
-                    <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
-                      {month.label}
-                    </p>
-                    <ul className="space-y-0">
-                      {month.posts.map((post) => (
-                        <li key={post.id}>
-                          <Link
-                            href={`/blog/${post.slug}`}
-                            className="group flex items-baseline gap-3 border-b border-line/[0.06] py-2.5 last:border-0"
-                          >
-                            <span className="w-[52px] shrink-0 font-mono text-[9.5px] tabular text-faint">
-                              {formatDate(post.published_at ?? post.created_at)
-                                .split(" ")
-                                .slice(0, 2)
-                                .join(" ")}
-                            </span>
-                            <FileText
-                              className="mt-[3px] h-3 w-3 shrink-0 text-faint/70"
-                              strokeWidth={1.6}
-                            />
-                            <span className="min-w-0 flex-1 text-[13.5px] text-fg/90 transition-colors group-hover:text-accent">
-                              {post.title}
-                            </span>
-                            <span className="hidden shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:block">
-                              {post.category?.name}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-
-                      {month.projects.map((project) => (
-                        <li key={project.id}>
-                          <Link
-                            href={`/projects/${project.slug}`}
-                            className="group flex items-baseline gap-3 border-b border-line/[0.06] py-2.5 last:border-0"
-                          >
-                            <span className="w-[52px] shrink-0 font-mono text-[9.5px] tabular text-faint">
-                              {formatDate(project.updated_at)
-                                .split(" ")
-                                .slice(0, 2)
-                                .join(" ")}
-                            </span>
-                            <FolderGit2
-                              className="mt-[3px] h-3 w-3 shrink-0 text-faint/70"
-                              strokeWidth={1.6}
-                            />
-                            <span className="min-w-0 flex-1 text-[13.5px] text-fg/90 transition-colors group-hover:text-accent">
-                              {project.title}
-                            </span>
-                            <span className="hidden shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:block">
-                              Project · {project.status}
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

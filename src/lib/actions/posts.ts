@@ -5,22 +5,24 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { assertUser } from "@/lib/auth";
-import { one, run, transaction } from "@/lib/db/client";
+import { batch, one, prepare, run } from "@/lib/db/client";
 import {
   getPostById,
   listCategories,
   listTagsWithCounts,
 } from "@/lib/db/queries";
 import { parsePostFile, toMarkdownPost } from "@/lib/content/parse";
-import { renderMarkdown, type RenderedPart, type TocItem } from "@/lib/markdown";
 import { estimateReadingTime, slugify } from "@/lib/utils";
+import { MAX_MARKDOWN_BYTES, MARKDOWN_LIMIT_MESSAGE } from "@/lib/markdown-file";
 
 const postInput = z.object({
   id: z.string().optional(),
   title: z.string().trim().min(1, "A title is required.").max(180),
   slug: z.string().trim().optional(),
   description: z.string().trim().max(400).optional(),
-  content: z.string().min(1, "The article body is empty."),
+  content: z.string().min(1, "The article body is empty.").refine(
+    value => new TextEncoder().encode(value).byteLength <= MAX_MARKDOWN_BYTES, MARKDOWN_LIMIT_MESSAGE,
+  ),
   categoryId: z.string().trim().nullable().optional(),
   tags: z.array(z.string().trim().min(1)).max(12).optional(),
   cover: z.string().trim().nullable().optional(),
@@ -34,13 +36,13 @@ export type SavePostResult =
   | { ok: true; id: string; slug: string; updatedAt: string }
   | { ok: false; error: string };
 
-function uniqueSlug(base: string, currentId?: string): string {
+async function uniqueSlug(base: string, currentId?: string): Promise<string> {
   const root = slugify(base) || `post-${crypto.randomBytes(3).toString("hex")}`;
   let candidate = root;
   let attempt = 1;
 
   while (true) {
-    const row = one<{ id: string }>(`SELECT id FROM posts WHERE slug = ?`, [candidate]);
+    const row = await one<{ id: string }>(`SELECT id FROM posts WHERE slug = ?`, [candidate]);
     if (!row || row.id === currentId) return candidate;
     attempt += 1;
     candidate = `${root}-${attempt}`;
@@ -66,10 +68,10 @@ export async function savePost(input: SavePostInput): Promise<SavePostResult> {
   }
   const data = parsed.data;
 
-  const existing = data.id ? getPostById(data.id) : null;
+  const existing = data.id ? await getPostById(data.id) : null;
   if (data.id && !existing) return { ok: false, error: "That post no longer exists." };
 
-  const slug = uniqueSlug(data.slug || data.title, existing?.id);
+  const slug = await uniqueSlug(data.slug || data.title, existing?.id);
   const now = new Date().toISOString();
   const id = existing?.id ?? crypto.randomUUID();
   const readingMinutes = estimateReadingTime(data.content);
@@ -85,75 +87,54 @@ export async function savePost(input: SavePostInput): Promise<SavePostResult> {
     .slice(0, 12);
 
   try {
-    transaction(() => {
-      if (existing) {
-        run(
-          `UPDATE posts SET
-             slug = @slug, title = @title, description = @description, content = @content,
-             cover = @cover, category_id = @category_id, status = @status, featured = @featured,
-             reading_minutes = @reading_minutes, published_at = @published_at, updated_at = @updated_at
-           WHERE id = @id`,
-          {
-            id,
-            slug,
-            title: data.title,
-            description: data.description ?? "",
-            content: data.content,
-            cover: data.cover || null,
-            category_id: data.categoryId || null,
-            status: data.status,
-            featured: data.featured ? 1 : 0,
-            reading_minutes: readingMinutes,
-            published_at: publishedAt,
-            updated_at: now,
-          },
-        );
-      } else {
-        run(
-          `INSERT INTO posts (id, slug, title, description, content, cover, category_id, status,
-                              featured, reading_minutes, published_at, created_at, updated_at)
-           VALUES (@id, @slug, @title, @description, @content, @cover, @category_id, @status,
-                   @featured, @reading_minutes, @published_at, @created_at, @updated_at)`,
-          {
-            id,
-            slug,
-            title: data.title,
-            description: data.description ?? "",
-            content: data.content,
-            cover: data.cover || null,
-            category_id: data.categoryId || null,
-            status: data.status,
-            featured: data.featured ? 1 : 0,
-            reading_minutes: readingMinutes,
-            published_at: publishedAt,
-            created_at: now,
-            updated_at: now,
-          },
-        );
-      }
-
-      run(`DELETE FROM post_tags WHERE post_id = ?`, [id]);
-      for (const name of tagNames) {
-        const tagSlug = slugify(name);
-        if (!tagSlug) continue;
-        const existingTag = one<{ id: string }>(
-          `SELECT id FROM tags WHERE slug = ?`,
-          [tagSlug],
-        );
-        const tagId = existingTag?.id ?? crypto.randomUUID();
-        if (!existingTag) {
-          run(`INSERT INTO tags (id, slug, name) VALUES (?, ?, ?)`, [
-            tagId,
-            tagSlug,
-            name,
-          ]);
-        }
-        run(`INSERT OR IGNORE INTO post_tags (post_id, tag_id) VALUES (?, ?)`, [
-          id,
-          tagId,
-        ]);
-      }
-    });
+    const values = {
+      id,
+      slug,
+      title: data.title,
+      description: data.description ?? "",
+      content: data.content,
+      cover: data.cover || null,
+      category_id: data.categoryId || null,
+      status: data.status,
+      featured: data.featured ? 1 : 0,
+      reading_minutes: readingMinutes,
+      published_at: publishedAt,
+      created_at: now,
+      updated_at: now,
+    };
+    const statements = [
+      existing
+        ? prepare(
+            `UPDATE posts SET slug = @slug, title = @title, description = @description,
+               content = @content, cover = @cover, category_id = @category_id, status = @status,
+               featured = @featured, reading_minutes = @reading_minutes,
+               published_at = @published_at, updated_at = @updated_at WHERE id = @id`,
+            values,
+          )
+        : prepare(
+            `INSERT INTO posts (id, slug, title, description, content, cover, category_id,
+                status, featured, reading_minutes, published_at, created_at, updated_at)
+             VALUES (@id, @slug, @title, @description, @content, @cover, @category_id,
+                @status, @featured, @reading_minutes, @published_at, @created_at, @updated_at)`,
+            values,
+          ),
+      prepare(`DELETE FROM post_tags WHERE post_id = ?`, [id]),
+    ];
+    for (const name of tagNames) {
+      const tagSlug = slugify(name);
+      if (!tagSlug) continue;
+      statements.push(
+        prepare(
+          `INSERT INTO tags (id, slug, name) VALUES (?, ?, ?) ON CONFLICT(slug) DO NOTHING`,
+          [crypto.randomUUID(), tagSlug, name],
+        ),
+        prepare(
+          `INSERT OR IGNORE INTO post_tags (post_id, tag_id) SELECT ?, id FROM tags WHERE slug = ?`,
+          [id, tagSlug],
+        ),
+      );
+    }
+    await batch(statements);
   } catch (error) {
     return {
       ok: false,
@@ -169,10 +150,10 @@ export async function savePost(input: SavePostInput): Promise<SavePostResult> {
 
 export async function deletePost(id: string): Promise<{ ok: boolean; error?: string }> {
   await assertUser();
-  const post = getPostById(id);
+  const post = await getPostById(id);
   if (!post) return { ok: false, error: "Post not found." };
 
-  run(`DELETE FROM posts WHERE id = ?`, [id]);
+  await run(`DELETE FROM posts WHERE id = ?`, [id]);
   revalidatePost(post.slug);
   revalidatePath(`/blog/${post.slug}`);
   return { ok: true };
@@ -182,12 +163,12 @@ export async function togglePostStatus(
   id: string,
 ): Promise<{ ok: boolean; status?: "draft" | "published"; error?: string }> {
   await assertUser();
-  const post = getPostById(id);
+  const post = await getPostById(id);
   if (!post) return { ok: false, error: "Post not found." };
 
   const next = post.status === "published" ? "draft" : "published";
   const now = new Date().toISOString();
-  run(
+  await run(
     `UPDATE posts SET status = ?, published_at = COALESCE(published_at, ?), updated_at = ? WHERE id = ?`,
     [next, next === "published" ? now : null, now, id],
   );
@@ -215,14 +196,14 @@ export async function importMarkdownFile(
 ): Promise<{ ok: true; draft: ImportedDraft } | { ok: false; error: string }> {
   await assertUser();
 
-  if (raw.length > 400_000) {
-    return { ok: false, error: "That file is larger than 400 kB." };
+  if (new TextEncoder().encode(raw).byteLength > MAX_MARKDOWN_BYTES) {
+    return { ok: false, error: MARKDOWN_LIMIT_MESSAGE };
   }
 
   const result = parsePostFile(fileName, raw);
   if (!result.ok) return { ok: false, error: result.error };
 
-  const categories = listCategories();
+  const categories = await listCategories();
   const match = categories.find(
     (category) =>
       category.slug === slugify(result.post.categoryName) ||
@@ -247,32 +228,11 @@ export async function importMarkdownFile(
   };
 }
 
-export async function previewMarkdown(markdown: string): Promise<{
-  ok: boolean;
-  parts?: RenderedPart[];
-  toc?: TocItem[];
-  error?: string;
-}> {
-  await assertUser();
-  if (markdown.length > 400_000) {
-    return { ok: false, error: "Preview is limited to 400 kB of Markdown." };
-  }
-  try {
-    const doc = await renderMarkdown(markdown);
-    return { ok: true, parts: doc.parts, toc: doc.toc };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "Could not render the preview.",
-    };
-  }
-}
-
 export async function exportPostMarkdown(
   id: string,
 ): Promise<{ ok: boolean; fileName?: string; markdown?: string; error?: string }> {
   await assertUser();
-  const post = getPostById(id);
+  const post = await getPostById(id);
   if (!post) return { ok: false, error: "Post not found." };
 
   return {
@@ -284,7 +244,7 @@ export async function exportPostMarkdown(
 
 export async function listTagSuggestions(): Promise<{ name: string; count: number }[]> {
   await assertUser();
-  return listTagsWithCounts().map((tag) => ({
+  return (await listTagsWithCounts()).map((tag) => ({
     name: tag.name,
     count: tag.postCount,
   }));

@@ -1,11 +1,7 @@
-import "server-only";
-
-import crypto from "node:crypto";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeKatex from "rehype-katex";
-import rehypePrettyCode, {
-  type Options as PrettyCodeOptions,
-} from "rehype-pretty-code";
+import type { Root } from "hast";
+import type { Options as PrettyCodeOptions } from "rehype-pretty-code";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
@@ -14,38 +10,19 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { createHighlighter, type Highlighter } from "shiki";
+import type { Highlighter } from "shiki";
 import { unified } from "unified";
+import type { VFile } from "vfile";
+
+import dark2026 from "./syntax-themes/dark-2026.json";
+import light2026 from "./syntax-themes/light-2026.json";
 
 /* ── Syntax highlighting ───────────────────────────────────────────────────── */
 
-const LANGS = [
-  "bash",
-  "c",
-  "cpp",
-  "css",
-  "diff",
-  "dockerfile",
-  "go",
-  "html",
-  "ini",
-  "java",
-  "javascript",
-  "json",
-  "jsx",
-  "lua",
-  "makefile",
-  "markdown",
-  "nginx",
-  "python",
-  "rust",
-  "sql",
-  "toml",
-  "tsx",
-  "typescript",
-  "xml",
-  "yaml",
-];
+const CODE_THEMES = {
+  light: { ...light2026, type: "light" },
+  dark: { ...dark2026, type: "dark" },
+} as const;
 
 // Cached on globalThis so dev-mode module reloads do not spawn new instances.
 const globalForShiki = globalThis as unknown as {
@@ -53,10 +30,10 @@ const globalForShiki = globalThis as unknown as {
 };
 
 function getHighlighter() {
-  globalForShiki.__jbHighlighter ??= createHighlighter({
-    themes: ["github-light", "github-dark"],
-    langs: LANGS,
-  });
+  // rehype-pretty-code loads the grammars present in the current document.
+  globalForShiki.__jbHighlighter ??= import("shiki").then(({ createHighlighter }) =>
+    createHighlighter({ themes: Object.values(CODE_THEMES), langs: [] }),
+  );
   return globalForShiki.__jbHighlighter;
 }
 
@@ -102,6 +79,7 @@ const sanitizeSchema = {
       "height",
       "loading",
     ],
+    code: [...(base.attributes?.code ?? []), "metastring"],
     input: ["type", "checked", "disabled"],
     details: ["open"],
   },
@@ -113,6 +91,7 @@ interface HastNode {
   type: string;
   tagName?: string;
   value?: string;
+  data?: { meta?: string };
   properties?: Record<string, unknown>;
   children?: HastNode[];
 }
@@ -120,6 +99,34 @@ interface HastNode {
 function walk(node: HastNode, visit: (n: HastNode) => void) {
   visit(node);
   for (const child of node.children ?? []) walk(child, visit);
+}
+
+function rehypeHighlightCode(options: PrettyCodeOptions) {
+  return async (tree: Root, file: VFile) => {
+    let hasCodeBlock = false;
+    walk(tree as HastNode, (node) => {
+      if (node.tagName === "pre" && node.children?.some((child) => child.tagName === "code")) {
+        hasCodeBlock = true;
+      }
+    });
+    if (!hasCodeBlock) return;
+
+    const module = await import("rehype-pretty-code").catch(() => null);
+    // The rest of the document can render even if the highlighting chunk is unavailable.
+    if (!module) return;
+    return unified().use(module.default, options).run(tree, file);
+  };
+}
+
+/** Preserve fenced-code options through rehype-raw's HTML parsing. */
+function rehypeCodeMetadata() {
+  return (tree: HastNode) => {
+    walk(tree, (node) => {
+      if (node.tagName === "code" && node.data?.meta) {
+        node.properties = { ...node.properties, metastring: node.data.meta };
+      }
+    });
+  };
 }
 
 /** Adds lazy loading + async decoding to author images. */
@@ -149,6 +156,22 @@ function rehypeExternalLinks() {
           rel: "noopener noreferrer",
         };
       }
+    });
+  };
+}
+
+function rehypeScrollableTables() {
+  return function wrapTables(node: HastNode) {
+    if (!node.children) return;
+    node.children = node.children.map((child) => {
+      wrapTables(child);
+      if (child.tagName !== "table") return child;
+      return {
+        type: "element",
+        tagName: "div",
+        properties: { className: ["table-scroll"], role: "region", ariaLabel: "Table", tabIndex: 0 },
+        children: [child],
+      };
     });
   };
 }
@@ -202,7 +225,7 @@ const plainHeading = (html: string) =>
 
 function extractToc(html: string): TocItem[] {
   const items: TocItem[] = [];
-  const headingRe = /<h([2-4])\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g;
+  const headingRe = /<h([1-6])\b[^>]*?\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g;
   let match: RegExpExecArray | null;
   while ((match = headingRe.exec(html))) {
     const text = plainHeading(match[3]);
@@ -213,8 +236,7 @@ function extractToc(html: string): TocItem[] {
 }
 
 export async function renderMarkdown(markdown: string): Promise<RenderedDoc> {
-  const hash = crypto.createHash("sha1").update(markdown).digest("hex");
-  const cached = cache.get(hash);
+  const cached = cache.get(markdown);
   if (cached) return cached;
 
   const mermaidBlocks: string[] = [];
@@ -224,8 +246,7 @@ export async function renderMarkdown(markdown: string): Promise<RenderedDoc> {
   });
 
   const prettyCodeOptions: PrettyCodeOptions = {
-    theme: { light: "github-light", dark: "github-dark" },
-    keepBackground: false,
+    theme: CODE_THEMES,
     defaultLang: "plaintext",
     bypassInlineCode: true,
     getHighlighter,
@@ -247,15 +268,15 @@ export async function renderMarkdown(markdown: string): Promise<RenderedDoc> {
     .use(remarkGfm)
     .use(remarkMath)
     .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeCodeMetadata)
     .use(rehypeRaw)
     .use(rehypeSanitize, sanitizeSchema)
     .use(rehypeSlug)
     .use(rehypeAutolinkHeadings, {
-      behavior: "prepend",
+      behavior: "append",
       properties: {
         className: ["heading-anchor"],
-        ariaHidden: "true",
-        tabIndex: -1,
+        ariaLabel: "Link to this heading",
       },
       content: {
         type: "element",
@@ -267,7 +288,8 @@ export async function renderMarkdown(markdown: string): Promise<RenderedDoc> {
     .use(rehypeKatex, { strict: false, output: "html" })
     .use(rehypeImageHints)
     .use(rehypeExternalLinks)
-    .use(rehypePrettyCode, prettyCodeOptions)
+    .use(rehypeScrollableTables)
+    .use(rehypeHighlightCode, prettyCodeOptions)
     .use(rehypeStringify, { allowDangerousHtml: false })
     .process(withMarkers);
 
@@ -297,11 +319,12 @@ export async function renderMarkdown(markdown: string): Promise<RenderedDoc> {
     mermaidCount: mermaidBlocks.length,
   };
 
+  if (markdown.length >= 32_000) return doc;
   if (cache.size >= CACHE_LIMIT) {
     const oldest = cache.keys().next().value;
     if (oldest) cache.delete(oldest);
   }
-  cache.set(hash, doc);
+  cache.set(markdown, doc);
 
   return doc;
 }

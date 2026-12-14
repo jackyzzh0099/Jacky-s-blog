@@ -5,22 +5,25 @@ import { Pagination } from "@/components/blog/pagination";
 import { PostCard } from "@/components/blog/post-card";
 import { EmptyState } from "@/components/site/empty-state";
 import { PageHeader } from "@/components/site/page-header";
-import { Reveal } from "@/components/site/reveal";
 import {
   getCategoryBySlug,
   listCategoriesWithCounts,
   listPosts,
   listTagsWithCounts,
 } from "@/lib/db/queries";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Writing",
-  description:
-    "Long-form technical writing on operating systems, distributed systems, security, machine learning, embedded hardware and photography.",
-  alternates: { canonical: "/blog" },
-};
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return {
+    title: t("Writing"),
+    description:
+      t("All published articles."),
+    alternates: { canonical: "/blog" },
+  };
+}
 
 const PER_PAGE = 9;
 
@@ -29,6 +32,7 @@ export default async function BlogPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const t = await getTranslations();
   const sp = await searchParams;
   const read = (key: string) => {
     const value = sp[key];
@@ -40,36 +44,36 @@ export default async function BlogPage({
   const tag = read("tag");
   const q = read("q");
 
-  const result = listPosts({ page, perPage: PER_PAGE, category, tag, q });
-  const categories = listCategoriesWithCounts();
-  const tags = listTagsWithCounts();
-  const activeCategory = category ? getCategoryBySlug(category) : null;
+  const result = await listPosts({ sort: "articles", page, perPage: PER_PAGE, category, tag, q });
+  const categories = await listCategoriesWithCounts();
+  const tags = await listTagsWithCounts();
+  const activeCategory = category ? await getCategoryBySlug(category) : null;
 
   const heading = activeCategory
-    ? activeCategory.name
+    ? t(activeCategory.name)
     : tag
-      ? `#${tag}`
-      : "All writing";
+      ? `#${tags.find(item => item.slug === tag)?.name ?? tag}`
+      : t("All writing");
 
   return (
-    <div className="container-page pb-10">
+    <div className="container-page page-shell">
       <PageHeader
-        eyebrow="Index / Writing"
+        eyebrow={t("Index / Writing")}
         title={heading}
         description={
-          activeCategory?.description ??
-          "Everything I have published, newest first. Filter by field, tag or keyword — the URL keeps your filters, so results are shareable."
+          t(activeCategory?.description ??
+          "Published articles, newest first. Browse by field, tag, or keyword.")
         }
         meta={
           <>
-            {result.total} article{result.total === 1 ? "" : "s"}
+            {t.count(result.total, "article")}
             <br />
-            {categories.length} fields · {tags.length} tags
+            {t.count(categories.length, "field")} · {t.count(tags.length, "tag")}
           </>
         }
       />
 
-      <div className="mt-8">
+      <div className="mt-4 md:mt-7">
         <FilterBar
           categories={categories}
           tags={tags}
@@ -79,20 +83,17 @@ export default async function BlogPage({
       </div>
 
       {result.items.length > 0 ? (
-        <div className="mt-12 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-          {result.items.map((post, index) => (
-            <Reveal key={post.id} delay={Math.min(index, 5) * 50}>
-              <PostCard post={post} />
-            </Reveal>
+        <div className="writing-index mt-4 md:mt-7">
+          {result.items.map((post) => (
+            <PostCard key={post.id} post={post} heading="h2" />
           ))}
         </div>
       ) : (
         <div className="mt-12">
           <EmptyState
-            code="0x00 / NO MATCH"
-            title="Nothing matches those filters"
-            description="Try a broader keyword, or clear the filters to see the full archive."
-            action={{ href: "/blog", label: "Reset the archive" }}
+            title={t("Nothing matches those filters")}
+            description={t("Try a broader keyword, or clear the filters to see the full archive.")}
+            action={{ href: "/blog", label: t("Reset the archive") }}
           />
         </div>
       )}

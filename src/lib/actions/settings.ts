@@ -25,13 +25,21 @@ export async function saveSettings(
     clean[key] = value.trim();
   }
 
+  if (
+    "markdownHeadingColors" in clean &&
+    clean.markdownHeadingColors !== "default" &&
+    clean.markdownHeadingColors !== "colorful"
+  ) {
+    return { ok: false, error: "Choose a Markdown heading color option." };
+  }
+
   // Never allow blanking a core field — fall back to the shipped default.
   for (const key of ["name", "shortName", "tagline", "description", "author"] as const) {
     if (key in clean && clean[key].length === 0) clean[key] = DEFAULT_SETTINGS[key];
   }
 
   try {
-    writeSettings(clean);
+    await writeSettings(clean);
   } catch (error) {
     return {
       ok: false,

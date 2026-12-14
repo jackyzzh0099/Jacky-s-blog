@@ -20,6 +20,7 @@ import {
 } from "react";
 
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 interface Hit {
   id: string;
@@ -32,10 +33,10 @@ interface Hit {
 }
 
 const QUICK_LINKS = [
-  { label: "All writing", href: "/blog", hint: "09 articles" },
-  { label: "Selected projects", href: "/projects", hint: "05 builds" },
+  { label: "All writing", href: "/blog", hint: "Articles" },
+  { label: "Selected projects", href: "/projects", hint: "Projects" },
   { label: "Chronology", href: "/archive", hint: "archive" },
-  { label: "About Jacky", href: "/about", hint: "dossier" },
+  { label: "About", href: "/about", hint: "dossier" },
 ];
 
 function highlight(text: string, query: string): ReactNode {
@@ -54,6 +55,7 @@ function highlight(text: string, query: string): ReactNode {
 }
 
 export function CommandPalette() {
+  const t = useTranslations();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -181,16 +183,16 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/55 px-4 pb-10 pt-[12vh] backdrop-blur-[3px] animate-fade-in"
+      className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/55 px-3 pb-4 pt-[clamp(0.75rem,8dvh,6rem)] sm:px-4 motion-safe:animate-fade-in"
       role="dialog"
       aria-modal="true"
-      aria-label="Search"
+      aria-label={t("Search")}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div className="w-full max-w-[620px] overflow-hidden rounded-md border border-line/12 bg-card shadow-float animate-scale-in">
-        <div className="flex items-center gap-3 border-b border-line/[0.08] px-4">
+      <div className="search-surface w-full max-w-[39rem] overflow-hidden motion-safe:animate-scale-in">
+        <div className="flex items-center gap-2 border-b border-line/[0.08] px-3 sm:gap-3 sm:px-4">
           <Search className="h-4 w-4 shrink-0 text-faint" strokeWidth={1.7} />
           <input
             ref={inputRef}
@@ -200,9 +202,9 @@ export function CommandPalette() {
               setActive(0);
             }}
             onKeyDown={onInputKeyDown}
-            placeholder="Search articles, projects, tags…"
-            className="h-[52px] w-full bg-transparent text-[14.5px] text-fg outline-none placeholder:text-faint"
-            aria-label="Search query"
+            placeholder={t("Search the blog")}
+            className="h-12 min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-faint"
+            aria-label={t("Search query")}
             autoComplete="off"
             spellCheck={false}
           />
@@ -212,17 +214,17 @@ export function CommandPalette() {
           <button
             type="button"
             onClick={close}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border border-line/10 text-faint transition-colors hover:text-fg"
-            aria-label="Close search"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-line/10 text-faint transition-colors hover:text-fg"
+            aria-label={t("Close search")}
           >
             <X className="h-3 w-3" />
           </button>
         </div>
 
-        <div ref={listRef} className="max-h-[52vh] overflow-y-auto p-2">
+        <div ref={listRef} className="max-h-[min(54dvh,27rem)] overflow-y-auto p-2">
           {showSuggestions && (
             <div>
-              <p className="label px-2 py-2">Jump to</p>
+              <p className="label px-2 py-2">{t("Jump to")}</p>
               {QUICK_LINKS.map((link) => (
                 <button
                   key={link.href}
@@ -232,16 +234,15 @@ export function CommandPalette() {
                 >
                   <span className="flex items-center gap-2.5 text-[13.5px] text-fg/90">
                     <ArrowRight className="h-3.5 w-3.5 text-faint" />
-                    {link.label}
+                    {t(link.label)}
                   </span>
                   <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
-                    {link.hint}
+                    {t(link.hint)}
                   </span>
                 </button>
               ))}
               <p className="px-2 pb-1 pt-4 font-mono text-[10px] leading-relaxed tracking-[0.06em] text-faint">
-                Type at least two characters to search the full text of every
-                article.
+                {t("Type at least two characters to search the full text of every article.")}
               </p>
             </div>
           )}
@@ -266,12 +267,12 @@ export function CommandPalette() {
                 )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="truncate text-[13.5px] font-medium text-fg">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <span className="min-w-0 break-words text-sm font-medium text-fg">
                     {highlight(hit.title, query)}
                   </span>
                   <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-[0.1em] text-faint">
-                    {hit.category}
+                    {hit.category && t(hit.category)}
                   </span>
                 </span>
                 <span className="mt-0.5 line-clamp-2 block text-[12px] leading-relaxed text-muted">
@@ -286,11 +287,9 @@ export function CommandPalette() {
 
           {showEmpty && (
             <div className="px-4 py-10 text-center">
-              <p className="text-[13.5px] text-fg">No matches for “{query}”</p>
+              <p className="text-[13.5px] text-fg">{t("No matches for “{query}”", { query })}</p>
               <p className="mt-1.5 text-[12px] text-muted">
-                Try a tag such as <span className="text-fg">raft</span>,{" "}
-                <span className="text-fg">memory</span> or{" "}
-                <span className="text-fg">ebpf</span>.
+                {t("Try searching for Linux, Shell or ABI.")}
               </p>
             </div>
           )}
@@ -301,15 +300,15 @@ export function CommandPalette() {
             <span className="flex items-center gap-1">
               <kbd className="rounded-[3px] border border-line/10 px-1 py-0.5">↑</kbd>
               <kbd className="rounded-[3px] border border-line/10 px-1 py-0.5">↓</kbd>
-              navigate
+              {t("navigate")}
             </span>
             <span className="flex items-center gap-1">
               <kbd className="rounded-[3px] border border-line/10 px-1 py-0.5">↵</kbd>
-              open
+              {t("open")}
             </span>
             <span className="hidden items-center gap-1 sm:flex">
               <kbd className="rounded-[3px] border border-line/10 px-1 py-0.5">esc</kbd>
-              close
+              {t("close")}
             </span>
           </div>
           <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">

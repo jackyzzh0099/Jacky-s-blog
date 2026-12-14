@@ -72,6 +72,8 @@ export interface Project extends Omit<ProjectRow, "stack" | "featured"> {
   featured: boolean;
 }
 
+export type ProjectSummary = Omit<Project, "content">;
+
 export interface MediaItem {
   id: string;
   storage_key: string;

@@ -1,4 +1,4 @@
-import matter from "gray-matter";
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { slugify } from "../utils";
@@ -87,6 +87,7 @@ function isoDate(value: string | Date | undefined, fallback: string): string {
   if (!value) return fallback;
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return fallback;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return date.toISOString();
   // Normalise to midday UTC so timezone offsets never shift the calendar day.
   return new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 12),
@@ -97,13 +98,27 @@ function stripExtension(name: string): string {
   return name.replace(/\.(md|markdown|mdx)$/i, "");
 }
 
+function parseFrontMatter(raw: string): { data: unknown; content: string } {
+  const source = raw.replace(/^\uFEFF/, "");
+  if (!/^---[ \t]*\r?\n/.test(source)) return { data: {}, content: source };
+  const match = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m.exec(source);
+  if (!match) throw new Error("Close the YAML front matter with a line containing ---.");
+  return {
+    data: parseYaml(match[1], { maxAliasCount: 20 }) ?? {},
+    content: source.slice(match[0].length),
+  };
+}
+
 export function parsePostFile(
   filename: string,
   raw: string,
 ): { ok: true; post: ParsedPostFile } | { ok: false; error: string } {
   try {
-    const parsed = matter(raw);
-    const data = postFrontMatter.parse(parsed.data ?? {});
+    const parsed = parseFrontMatter(raw);
+    const data = postFrontMatter.parse({
+      title: parsed.content.trimStart().match(/^#[ \t]+([^\r\n]+)/)?.[1] || stripExtension(filename),
+      ...z.record(z.string(), z.unknown()).parse(parsed.data ?? {}),
+    });
     const now = new Date().toISOString();
 
     const slug = slugify(data.slug ?? stripExtension(filename));
@@ -146,7 +161,7 @@ export function parseProjectFile(
   raw: string,
 ): { ok: true; project: ParsedProjectFile } | { ok: false; error: string } {
   try {
-    const parsed = matter(raw);
+    const parsed = parseFrontMatter(raw);
     const data = projectFrontMatter.parse(parsed.data ?? {});
     const now = new Date().toISOString();
     const slug = slugify(data.slug ?? stripExtension(filename));

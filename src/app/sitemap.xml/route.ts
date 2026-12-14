@@ -1,5 +1,5 @@
-import { listAllPublishedDeep, listProjects } from "@/lib/db/queries";
-import { absoluteUrl } from "@/lib/utils";
+import { getAbsoluteUrl } from "@/lib/absolute-url";
+import { listPublishedMetadata, listProjects } from "@/lib/db/queries";
 
 /**
  * Served as a route handler rather than the `sitemap.ts` metadata convention:
@@ -15,9 +15,10 @@ const escapeXml = (value: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 
-export function GET() {
-  const posts = listAllPublishedDeep();
-  const projects = listProjects();
+export async function GET() {
+  const absoluteUrl = await getAbsoluteUrl();
+  const posts = await listPublishedMetadata();
+  const projects = await listProjects();
 
   const urls: { loc: string; lastmod: string; priority: string; changefreq: string }[] = [
     { loc: absoluteUrl("/"), lastmod: new Date().toISOString(), priority: "1.0", changefreq: "daily" },

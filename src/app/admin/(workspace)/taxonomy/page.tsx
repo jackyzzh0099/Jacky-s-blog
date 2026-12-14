@@ -2,15 +2,19 @@ import type { Metadata } from "next";
 
 import { TaxonomyManager } from "@/components/admin/taxonomy-manager";
 import { listCategoriesWithCounts, listTagsWithCounts } from "@/lib/db/queries";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Fields & tags" };
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return { title: t("Fields & tags") };
+}
 
-export default function AdminTaxonomyPage() {
+export default async function AdminTaxonomyPage() {
   return (
     <TaxonomyManager
-      categories={listCategoriesWithCounts()}
-      tags={listTagsWithCounts()}
+      categories={await listCategoriesWithCounts()}
+      tags={await listTagsWithCounts()}
     />
   );
 }

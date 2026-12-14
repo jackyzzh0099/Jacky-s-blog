@@ -2,59 +2,51 @@
 
 import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function SearchInput({ initial = "" }: { initial?: string }) {
+  const t = useTranslations();
   const router = useRouter();
   const [value, setValue] = useState(initial);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setValue(initial), [initial]);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     const term = value.trim();
-    router.push(term ? `/search?q=${encodeURIComponent(term)}` : "/search");
+    router.push(term ? "/search?q=" + encodeURIComponent(term) : "/search");
   }
 
   return (
-    <form onSubmit={submit} className="relative">
-      <Search
-        className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-faint"
-        strokeWidth={1.6}
-      />
-      <input
-        ref={inputRef}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        placeholder="Search titles, body text, tags, projects…"
-        aria-label="Search query"
-        className="h-14 w-full rounded-sm border border-line/12 bg-transparent pl-11 pr-24 text-[15px] text-fg outline-none transition-colors placeholder:text-faint focus:border-accent/50"
-        autoComplete="off"
-        spellCheck={false}
-      />
-      {value && (
-        <button
-          type="button"
-          onClick={() => {
-            setValue("");
-            router.push("/search");
-          }}
-          className="absolute right-[92px] top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[3px] text-faint transition-colors hover:text-fg"
-          aria-label="Clear search"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      )}
-      <button
-        type="submit"
-        className="absolute right-2.5 top-1/2 h-9 -translate-y-1/2 rounded-[3px] bg-fg px-3 font-mono text-[10px] uppercase tracking-[0.12em] text-bg transition-colors hover:bg-accent hover:text-white"
-      >
-        Search
-      </button>
+    <form onSubmit={submit} role="search" className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
+      <div className="relative min-w-0">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+        <input
+          type="search"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          placeholder={t("Title, keyword, or tag")}
+          aria-label={t("Search query")}
+          className="field search-field h-12 pl-10 pr-11"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {value && (
+          <button
+            type="button"
+            onClick={() => {
+              setValue("");
+              router.push("/search");
+            }}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted hover:text-fg"
+            aria-label={t("Clear search")}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <button type="submit" className="btn btn-primary h-12 px-3.5 sm:px-5">{t("Search")}</button>
     </form>
   );
 }

@@ -2,24 +2,19 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function EmptyState({
-  code = "0x00 / EMPTY",
   title,
   description,
   action,
   children,
 }: {
-  code?: string;
   title: string;
   description?: string;
   action?: { href: string; label: string };
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center border border-dashed border-line/12 px-6 py-20 text-center">
-      <span className="font-mono text-[9.5px] uppercase tracking-[0.2em] text-faint">
-        {code}
-      </span>
-      <h3 className="mt-4 text-[17px] font-medium tracking-tight text-fg">{title}</h3>
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-line/20 bg-elev/50 px-4 py-[clamp(2.5rem,8vw,5rem)] text-center sm:px-8">
+      <h2 className="max-w-full text-xl font-semibold tracking-tight">{title}</h2>
       {description && (
         <p className="mt-2 max-w-[38ch] text-[13px] leading-relaxed text-muted">
           {description}

@@ -3,9 +3,13 @@ import { notFound } from "next/navigation";
 
 import { ProjectForm } from "@/components/admin/project-form";
 import { getProjectById } from "@/lib/db/queries";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Edit project" };
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return { title: t("Edit project") };
+}
 
 export default async function EditProjectPage({
   params,
@@ -13,7 +17,7 @@ export default async function EditProjectPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const project = getProjectById(id);
+  const project = await getProjectById(id);
   if (!project) notFound();
 
   return (

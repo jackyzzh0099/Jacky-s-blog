@@ -1,39 +1,34 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 
 import type { CategoryWithCount } from "@/lib/db/types";
+import { getTranslations } from "@/lib/i18n/server";
 
-export function CategoryGrid({ categories }: { categories: CategoryWithCount[] }) {
+export async function CategoryGrid({ categories }: { categories: CategoryWithCount[] }) {
+  const t = await getTranslations();
   return (
-    <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
-      {categories.map((category, index) => (
-        <Link
-          key={category.id}
-          href={`/blog?category=${category.slug}`}
-          className="group relative flex min-h-[148px] flex-col justify-between border-t border-line/[0.09] pb-6 pt-4"
-        >
-          <span
-            aria-hidden="true"
-            className="absolute left-0 top-0 h-px w-0 bg-accent transition-all duration-500 ease-precise group-hover:w-full"
-          />
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] tracking-[0.12em] text-faint">
-              {String(index + 1).padStart(2, "0")}
+    <ul className="field-index">
+      {categories.map((category) => (
+        <li key={category.id} className="min-w-0">
+          <Link href={`/blog?category=${category.slug}`} className="field-index-link group">
+            <div className="min-w-0">
+              <h3 className="break-words pl-[1.375rem] text-lg font-medium tracking-tight text-fg">
+                {t(category.name)}
+              </h3>
+              <p className="mt-1.5 max-w-[47ch] text-sm leading-relaxed text-muted">{t(category.description)}</p>
+            </div>
+            <span className="field-index-count font-mono text-[10px] tabular-nums text-muted">
+              {t.count(category.postCount, "article")}
+              <ArrowUpRight className="entry-arrow h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
             </span>
-            <span className="font-mono text-[10px] tracking-[0.12em] text-faint transition-colors group-hover:text-accent">
-              {String(category.postCount).padStart(2, "0")}
-            </span>
-          </div>
-
-          <div className="mt-6">
-            <h3 className="text-[15.5px] font-medium tracking-tight text-fg transition-colors duration-300 group-hover:text-accent">
-              {category.name}
-            </h3>
-            <p className="mt-1.5 line-clamp-2 text-[12px] leading-[1.6] text-muted">
-              {category.description}
-            </p>
-          </div>
-        </Link>
+            <span
+              className="field-accent"
+              style={category.accent ? { color: category.accent } : undefined}
+              aria-hidden="true"
+            />
+          </Link>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

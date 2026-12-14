@@ -30,12 +30,12 @@ export type SaveProjectResult =
   | { ok: true; id: string; slug: string }
   | { ok: false; error: string };
 
-function uniqueSlug(base: string, currentId?: string): string {
+async function uniqueSlug(base: string, currentId?: string): Promise<string> {
   const root = slugify(base) || `project-${crypto.randomBytes(3).toString("hex")}`;
   let candidate = root;
   let attempt = 1;
   while (true) {
-    const row = one<{ id: string }>(`SELECT id FROM projects WHERE slug = ?`, [candidate]);
+    const row = await one<{ id: string }>(`SELECT id FROM projects WHERE slug = ?`, [candidate]);
     if (!row || row.id === currentId) return candidate;
     attempt += 1;
     candidate = `${root}-${attempt}`;
@@ -52,10 +52,10 @@ export async function saveProject(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
   const data = parsed.data;
-  const existing = data.id ? getProjectById(data.id) : null;
+  const existing = data.id ? await getProjectById(data.id) : null;
   if (data.id && !existing) return { ok: false, error: "Project not found." };
 
-  const slug = uniqueSlug(data.slug || data.title, existing?.id);
+  const slug = await uniqueSlug(data.slug || data.title, existing?.id);
   const now = new Date().toISOString();
   const id = existing?.id ?? crypto.randomUUID();
 
@@ -78,7 +78,7 @@ export async function saveProject(
 
   try {
     if (existing) {
-      run(
+      await run(
         `UPDATE projects SET slug = @slug, title = @title, summary = @summary, content = @content,
            cover = @cover, repo_url = @repo_url, demo_url = @demo_url, stack = @stack,
            status = @status, year = @year, featured = @featured, sort_order = @sort_order,
@@ -87,7 +87,7 @@ export async function saveProject(
         values,
       );
     } else {
-      run(
+      await run(
         `INSERT INTO projects (id, slug, title, summary, content, cover, repo_url, demo_url, stack,
                                status, year, featured, sort_order, created_at, updated_at)
          VALUES (@id, @slug, @title, @summary, @content, @cover, @repo_url, @demo_url, @stack,
@@ -117,10 +117,10 @@ export async function deleteProject(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
   await assertUser();
-  const project = getProjectById(id);
+  const project = await getProjectById(id);
   if (!project) return { ok: false, error: "Project not found." };
 
-  run(`DELETE FROM projects WHERE id = ?`, [id]);
+  await run(`DELETE FROM projects WHERE id = ?`, [id]);
   revalidatePath("/");
   revalidatePath("/projects");
   revalidatePath(`/projects/${project.slug}`);

@@ -7,9 +7,14 @@ import {
   listCategories,
   listTagsWithCounts,
 } from "@/lib/db/queries";
+import { getSiteSettings } from "@/lib/site";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Edit article" };
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return { title: t("Edit article") };
+}
 
 export default async function EditPostPage({
   params,
@@ -17,10 +22,10 @@ export default async function EditPostPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const post = getPostById(id);
+  const post = await getPostById(id);
   if (!post) notFound();
 
-  const categories = listCategories().map((category) => ({
+  const categories = (await listCategories()).map((category) => ({
     id: category.id,
     name: category.name,
   }));
@@ -44,7 +49,8 @@ export default async function EditPostPage({
     <PostEditor
       initial={initial}
       categories={categories}
-      tagSuggestions={listTagsWithCounts()
+      headingColors={(await getSiteSettings()).markdownHeadingColors}
+      tagSuggestions={(await listTagsWithCounts())
         .slice(0, 40)
         .map((tag) => tag.name)}
     />

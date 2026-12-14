@@ -1,9 +1,9 @@
 import "server-only";
 
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
 
+import { cloudflareEnv } from "./db/client";
 import { slugify } from "./utils";
 
 export const ALLOWED_MIME = [
@@ -25,20 +25,12 @@ const EXT_BY_MIME: Record<AllowedMime, string> = {
 };
 
 export function getMaxUploadBytes(): number {
-  const mb = Number(process.env.MAX_UPLOAD_MB ?? 8);
-  return (Number.isFinite(mb) && mb > 0 ? mb : 8) * 1024 * 1024;
-}
-
-export function getStorageRoot(): string {
-  const configured = process.env.STORAGE_DIR ?? "./storage/uploads";
-  return path.isAbsolute(configured)
-    ? configured
-    : path.join(process.cwd(), configured);
+  const mb = Number(cloudflareEnv().MAX_UPLOAD_MB ?? 8);
+  return (Number.isFinite(mb) && mb > 0 ? Math.min(mb, 8) : 8) * 1024 * 1024;
 }
 
 export function publicUrlForKey(key: string): string {
-  const base = process.env.MEDIA_PUBLIC_BASE_URL?.replace(/\/$/, "");
-  return base ? `${base}/${key}` : `/api/media/${key}`;
+  return `/api/media/${key}`;
 }
 
 /* ── Content sniffing ──────────────────────────────────────────────────────── */
@@ -224,14 +216,13 @@ export function safeOriginalName(name: string): string {
 }
 
 export async function saveUpload(file: File): Promise<StoredFile> {
-  const bytes = Buffer.from(await file.arrayBuffer());
-
-  if (bytes.byteLength === 0) throw new Error("The file is empty.");
-  if (bytes.byteLength > getMaxUploadBytes()) {
+  if (file.size === 0) throw new Error("The file is empty.");
+  if (file.size > getMaxUploadBytes()) {
     throw new Error(
       `File exceeds the ${Math.round(getMaxUploadBytes() / 1024 / 1024)} MB limit.`,
     );
   }
+  const bytes = Buffer.from(await file.arrayBuffer());
 
   const sniffed = sniffMime(bytes);
   if (!sniffed) {
@@ -256,11 +247,8 @@ export async function saveUpload(file: File): Promise<StoredFile> {
       ? Buffer.from(sanitizeSvg(bytes.toString("utf8")), "utf8")
       : bytes;
 
-  const absolute = path.join(getStorageRoot(), key);
-  await fs.mkdir(path.dirname(absolute), { recursive: true });
-  await fs.writeFile(absolute, payload, { mode: 0o640 });
-
   const size = imageSize(payload, sniffed);
+  await cloudflareEnv().MEDIA.put(key, payload);
 
   return {
     key,
@@ -275,21 +263,9 @@ export async function saveUpload(file: File): Promise<StoredFile> {
 }
 
 export async function removeUpload(key: string): Promise<void> {
-  const root = path.resolve(getStorageRoot());
-  const absolute = path.resolve(path.join(root, key));
-  if (!absolute.startsWith(root + path.sep)) {
-    throw new Error("Refusing to delete outside the storage root.");
-  }
-  await fs.rm(absolute, { force: true });
+  await cloudflareEnv().MEDIA.delete(key);
 }
 
-export async function readUpload(key: string): Promise<Buffer | null> {
-  const root = path.resolve(getStorageRoot());
-  const absolute = path.resolve(path.join(root, key));
-  if (!absolute.startsWith(root + path.sep)) return null;
-  try {
-    return await fs.readFile(absolute);
-  } catch {
-    return null;
-  }
+export async function readUpload(key: string): Promise<ArrayBuffer | null> {
+  return cloudflareEnv().MEDIA.get(key, "arrayBuffer");
 }

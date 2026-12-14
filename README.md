@@ -1,216 +1,119 @@
-# Jacky's Blog
+# Field Notes · 双语技术博客框架
 
-A personal technical blog and digital knowledge space: editorial front end, a
-working CMS, and a SQLite database behind it. Built to be read, written in, and
-deployed — not a UI mockup.
+**简体中文** · [English](README.en.md)
 
-```bash
-npm install
-cp .env.example .env        # optional, sensible defaults apply
-npm run db:setup            # schema + seed content + admin account
-npm run dev                 # http://localhost:3000
-```
+一个自带写作后台的 Next.js 博客。可以在浏览器里写 Markdown、整理项目、上传图片，也可以导入本地笔记。文章和站点资料保存在数据库里，日常发布无需提交代码或重新构建。
 
-Sign in at `/admin/login` with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (defaults:
-`jacky@localhost` / `jacky-blog-admin` — change this immediately).
+**从空站开始。** 仓库不带文章、项目、媒体、管理员账号或可用的云端资源 ID。默认站名 Field Notes 可以在后台修改。界面默认中文，支持切换英文。语言开关只切换界面文案，不会翻译文章。
 
----
+[本地启动](#本地启动) · [第一篇文章](#第一篇文章) · [部署到 Cloudflare](#部署到-cloudflare) · [排查问题](#排查问题) · [源码导航](#源码导航)
 
-## What is actually implemented
+## 功能
 
-### Public site
-
-| Route | What it does |
+| 场景 | 支持的功能 |
 | --- | --- |
-| `/` | Hero with a generated instrument dial, featured articles, fields, projects, activity log, about preview |
-| `/blog` | Paginated index with category, tag and keyword filtering (state lives in the URL) |
-| `/blog/[slug]` | Article with TOC, reading progress, font-size control, lightbox, code copy, share, prev/next, related posts, JSON-LD |
-| `/projects` + `/projects/[slug]` | Project index and detail pages with status, stack and links |
-| `/archive` | Year → month chronology of articles and project updates |
-| `/about` | Personal dossier, trajectory, toolkit, colophon |
-| `/search` | Full-text search with highlighted matches, grouped by type |
-| `/feed.xml`, `/sitemap.xml`, `/robots.txt` | Generated from the database |
+| 阅读 | 响应式首页、深浅主题、全文检索入口、分类与标签、时间归档、RSS、站点地图 |
+| 写作 | Markdown 导入与导出、预览、草稿、精选、可折叠目录、代码高亮、公式、Mermaid 图表 |
+| 项目 | 独立详情页、技术栈、仓库与演示链接、归档状态、展示排序 |
+| 管理 | 站点资料、社交链接、图片库、分类与标签管理、密码修改、登录频率限制 |
 
-Global command palette on `⌘K` / `Ctrl+K` searches titles, descriptions, body
-text, tags, categories and projects.
+前端使用 Next.js 15 App Router、React 19、TypeScript 和 Tailwind CSS。OpenNext 将应用打包为 Cloudflare Worker。D1 保存文章、项目、设置、账号和会话，Workers KV 保存图片，浏览器负责 Markdown 渲染。
 
-### Workspace (`/admin`)
+## 本地启动
 
-- **Dashboard** — counts, latest articles, activity, storage overview.
-- **Articles** — search/filter, status pills, delete with two-step confirmation.
-- **Editor** — split Markdown/preview (preview is rendered by the *same* server
-  pipeline as the public page), toolbar inserts, drag-and-drop image upload,
-  draft autosave to `localStorage`, `.md` import with front-matter parsing, `.md`
-  export, publish/unpublish, slug and metadata panel, cover picker.
-- **Media** — drag-and-drop multi-upload, search, rename, alt text, copy URL,
-  delete (blocked when the file is used as a cover).
-- **Fields & tags** — CRUD for categories and tags with usage counts.
-- **Settings** — site identity/contact (stored in DB), password change, runtime
-  info, backup instructions.
+准备 Node.js 22.12 或更高版本和 npm。在仓库根目录运行以下命令。本地开发使用 Wrangler 模拟的 D1 和 KV，可以先保留 `wrangler.jsonc` 的占位 ID。
 
-### Rendering pipeline
-
-Markdown → `remark` (GFM + math) → `rehype-raw` → **`rehype-sanitize`** →
-`rehype-slug` → autolinks → KaTeX → Shiki (`rehype-pretty-code`, dual themes) →
-HTML.
-
-Sanitisation runs *before* the generated markup is added, so author HTML is
-filtered while KaTeX/Shiki output survives. Mermaid blocks are lifted out of the
-Markdown stream and hydrated client-side (Mermaid needs a DOM); everything else
-is server-rendered.
-
-Supported: H1–H6, paragraphs, blockquotes, ordered/unordered/nested lists,
-bold/italic/strikethrough, links, images, tables, inline code, fenced code with
-language detection, KaTeX (`$…$`, `$$…$$`), Mermaid, task lists, `<details>`,
-and sanitised raw HTML.
-
----
-
-## Stack
-
-- **Next.js 15** (App Router, Server Actions, Route Handlers) + **React 19** + **TypeScript** (strict)
-- **Tailwind CSS 3.4** with a CSS-variable design token layer (dark + light)
-- **SQLite** via Node's built-in `node:sqlite` (WAL) — no compiled addon, no ORM; typed query layer in `src/lib/db/queries.ts`. Requires Node ≥ 22.5; on Node 22.x start the server with `NODE_OPTIONS=--experimental-sqlite`.
-- **unified / remark / rehype**, **Shiki**, **KaTeX**, **Mermaid**
-- **scrypt** password hashing + opaque DB-backed sessions (no auth dependency)
-- Zero client-side state libraries; no analytics, no third-party scripts
-
-## Project structure
-
-```
-src/
-  app/
-    (public)            page.tsx · blog · projects · archive · about · search · not-found
-    admin/
-      login/            unauthenticated entry
-      (workspace)/      authenticated shell: dashboard, posts, projects, media, taxonomy, settings
-    api/search          JSON search for the command palette
-    api/media/[...path] storage adapter over HTTP with locked-down headers
-    sitemap.xml, robots.txt, feed.xml   route handlers
-  components/
-    site/               header, footer, mark-as, palette, reveal, shared headings
-    blog/               cards, filters, pagination, TOC, progress, article content
-    admin/              shell, editor, media library/picker, forms
-  lib/
-    actions/            server actions (auth, posts, projects, media, taxonomy, settings)
-    db/                 client, schema, types, typed queries
-    markdown.ts         unified pipeline + TOC + Mermaid extraction
-    storage.ts          upload validation, SVG sanitisation, dimension parsing
-    auth.ts             sessions, scrypt, rate limiting
-content/seed/           seed articles and project notes (Markdown + YAML front matter)
-scripts/                db + cover generation + QA harness
-storage/                SQLite database and uploads (gitignored)
-```
-
-## Commands
-
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Development server |
-| `npm run build` / `npm start` | Production build and server |
-| `npm run db:setup` | Create schema + seed content + admin user |
-| `npm run db:init` | Create schema only |
-| `npm run db:seed` | Re-import `content/seed` (idempotent, upserts by slug) |
-| `npm run db:reset` | Drop the database file and re-seed from scratch |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npx tsx scripts/generate-covers.ts` | Regenerate the SVG cover artwork |
-| `node scripts/qa.mjs flow` | Browser-driven end-to-end check (needs dev server + Chrome) |
-
-## Environment
-
-See `.env.example`. Only these are read at runtime:
-
-| Variable | Default | Notes |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Canonical URLs, OG, sitemap, RSS |
-| `DATABASE_PATH` | `./storage/jacky.db` | Created automatically |
-| `STORAGE_DIR` | `./storage/uploads` | Local upload root |
-| `MAX_UPLOAD_MB` | `8` | Per-file limit |
-| `MEDIA_PUBLIC_BASE_URL` | _(empty)_ | Set to a CDN/S3 prefix when media is served elsewhere |
-| `ADMIN_EMAIL` / `ADMIN_NAME` / `ADMIN_PASSWORD` | see `.env.example` | Only consumed by `db:setup` |
-
-## Security model
-
-- Every mutation runs in a Server Action that calls `assertUser()` — hiding the
-  admin UI is never the control.
-- Sessions: 256-bit random token in an `HttpOnly`, `SameSite=Lax` cookie, stored
-  as a SHA-256 hash with an expiry; validated against SQLite on every request.
-- Login throttling: 8 failures per IP per 10 minutes (in-memory, per process).
-- Uploads: magic-byte sniffing, declared/actual MIME cross-check, size cap,
-  randomised filenames, path-traversal guards, SVG sanitisation, `nosniff`, and
-  a `default-src 'none'` CSP on the media route.
-- Markdown: HTML allow-list before rendering; no `dangerouslySetInnerHTML` on
-  unsanitised input anywhere.
-- Deliberate gap: images are not re-encoded through libvips. Safety relies on
-  MIME sniffing plus response headers — see `content/seed/threat-modelling-a-personal-site.md`.
-
-## Deployment
-
-The app is a standard Node server (no serverless-only APIs). Two supported paths:
-
-**Node / VPS**
-
-```bash
+```sh
 npm ci
-npm run build
-npm run db:setup        # first deploy only
-npm start               # PORT=3000 by default
+npm run db:migrate -- --local
 ```
 
-On Node 22.x, prefix the server with the SQLite flag:
+用密码管理器生成 12–256 个字符的密码，另存到仓库外的 UTF-8 单行文件。把下面的邮箱和路径换成自己的值。Windows 路径可以写成 `"C:\private\password.txt"`。
 
-```bash
-NODE_OPTIONS=--experimental-sqlite npm start
+```sh
+npm run db:owner -- --local owner@example.com "/path/to/password.txt"
+npm run dev
 ```
 
-Put `storage/` on a persistent volume and back it up as a single unit (the
-database without its uploads is a broken site):
+1. 打开 [首页](http://localhost:3000)，首次运行时文章和项目数应为 0。
+2. 在 [健康检查](http://localhost:3000/api/health) 确认 `ok`、`checks.database` 和 `checks.media` 均为 `true`。
+3. 打开 [登录页](http://localhost:3000/admin/login)，输入刚创建的邮箱和密码。登录成功后删除临时密码文件。
+4. 在 [设置](http://localhost:3000/admin/settings) 修改站名、简称、标语、简介、作者和联系方式。标语显示在首页大标题，简介也会用于关于页。公开邮箱可以留空。
 
-```bash
-tar -czf jacky-backup-$(date +%F).tgz storage/
+本地数据位于 `.wrangler/state/`。删除该目录会丢失本地内容和账号。不要提交密码文件、`.dev.vars`、数据库或上传文件。
+
+## 第一篇文章
+
+进入 [新建文章](http://localhost:3000/admin/posts/new)，直接写作或导入 UTF-8 Markdown 文件，大小上限为 1,800,000 字节。可以使用纯 Markdown，也可以在文件开头加入 YAML 元数据。
+
+```markdown
+---
+title: 第一篇笔记
+slug: first-note
+tags: [Markdown, 写作]
+draft: true
+---
+
+## 今天的发现
+
+在这里写下正文。
 ```
 
-**Hosts that cannot run the compiler**
+检查预览和发布状态，保存草稿。准备公开时选择发布，再到 [文章列表](http://localhost:3000/blog) 和 [RSS](http://localhost:3000/feed.xml) 检查。图片可从媒体库上传后插入正文。项目在 `/admin/projects` 单独管理，首页展示顺序可在 `/admin/order` 调整。
 
-Some sandboxes have too little memory for `next build`, or mount the project
-read-only. Build locally, ship the output, and start through the wrapper:
+## 部署到 Cloudflare
 
-```bash
-NEXT_DIST_DIR=prebuilt npm run build     # 16 MB, no webpack cache
-rm -rf prebuilt/cache                    # caches are not needed at runtime
-sh scripts/serve.sh                      # copies db/uploads to a writable dir
+本地和云端使用独立的数据。部署程序不会上传本地文章、图片或管理员账号。首次部署请使用自己的空数据库和 KV 命名空间。
+
+### 1. 创建资源
+
+```sh
+npx wrangler login
+npx wrangler d1 create field-notes
+npx wrangler kv namespace create MEDIA
 ```
 
-`next.config.ts` auto-detects `prebuilt/BUILD_ID` when `.next` is absent, and
-`scripts/serve.sh` copies the seeded database into `/tmp/jacky-runtime` so
-SQLite can write on a read-only mount. `GET /api/health` reports which of those
-steps (read, write, scrypt, uploads) works in the current environment.
+把返回的资源信息填入 `wrangler.jsonc`。如果使用其他名称，同步修改命令和配置。若 Wrangler 已写入配置，请核对现有条目，避免重复绑定。
 
-**Docker**
+| 配置字段 | 填写内容 |
+| --- | --- |
+| `name` | 目标 Worker 名称，部署前确认不会覆盖其他服务 |
+| `d1_databases[0].database_name` 和 `database_id` | D1 名称和 UUID，保留绑定名 `DB` |
+| `kv_namespaces[0].id` | KV 命名空间 ID，保留绑定名 `MEDIA` |
 
-```bash
-docker compose up -d --build
+### 2. 初始化云端并上线
+
+确认账号和资源 ID，准备单独的云端密码文件，再执行以下命令。`--remote` 会直接写入云端。
+
+```sh
+npm run db:migrate -- --remote
+npm run db:owner -- --remote owner@example.com "/path/to/production-password.txt"
+npm run build:cloudflare
+npm run deploy
 ```
 
-`docker-compose.yml` mounts `./storage` so the database and media survive
-container restarts, and seeds on first boot if the database is missing.
+用部署输出的 HTTPS 域名访问 `/api/health`、`/admin/login` 和首页。确认登录后删除临时文件。如使用自定义域名，可将 Worker 变量 `SITE_URL` 设为完整站点地址，例如 `https://blog.example.com`。
 
-**Vercel / serverless**: the front end deploys, but SQLite and local disk do
-not. You would need to move both behind managed services (Postgres/Turso plus
-S3-compatible storage). `src/lib/storage.ts` is written as an adapter precisely
-so that swap is a single file, and the query layer is isolated in
-`src/lib/db/queries.ts`.
+### 3. 后续更新
 
-## Writing
+修改代码后运行 `npm run typecheck` 和 `npm run build:cloudflare`。可先用 `npm run preview` 在本地 Workers 环境验证，停止预览后运行 `npm run deploy`。部署命令使用最近一次构建产物。若新版包含数据库迁移，先备份并检查迁移内容，再对目标环境执行迁移命令。无需重复创建管理员。
 
-See [`docs/CONTENT.md`](docs/CONTENT.md) for front matter, the import workflow,
-media conventions and a checklist before publishing.
+## 排查问题
 
-## Known limitations
+| 现象 | 检查方法 |
+| --- | --- |
+| 提示缺少数据表 | 确认迁移命令使用正确的 `--local` 或 `--remote`，并核对 D1 绑定 |
+| 登录失败 | 启用 JavaScript，使用 HTTPS、localhost 或 127.0.0.1。核对账号所在环境。短时间多次失败后按界面提示等待 |
+| 忘记密码 | 使用原邮箱和新密码文件，给对应环境的 `db:owner` 命令末尾加 `--reset`。重置后原会话失效 |
+| 图片无法加载 | 检查健康接口的 `media` 项和 `MEDIA` 绑定。默认上传上限为 8 MB |
+| 部署提示占位 ID | 在配置中填入自己的 D1 和 KV ID，重新构建后部署 |
+| Windows 打包路径报错 | 将 `BLOG_BUILD_STAGE_DIR` 指向不含单引号和井号的可写临时目录，或在 WSL 内构建 |
 
-- Search is `LIKE`-based over SQLite. Fast for thousands of posts, not a
-  relevance engine; it is isolated in `searchEverything()` if you want FTS5.
-- The edge middleware only checks that a session cookie exists; the real
-  validation is server-side against SQLite (documented in `src/middleware.ts`).
-- Uploads are validated but not re-encoded (no image processing dependency).
-- Single-author by design: the `users` table supports more, the UI does not.
+## 源码导航
+
+- `src/app/` 包含公开页面、后台路由、RSS 和 API。
+- `src/components/admin/` 包含编辑器、媒体库和设置表单。
+- `src/lib/site.ts` 定义站点默认值。后台保存的值优先。
+- `src/lib/i18n/` 管理界面翻译。英文原文是词条键。
+- `src/lib/markdown-worker.ts` 和 `src/lib/render-document.ts` 处理正文渲染。
+- `migrations/` 存放 D1 表结构变更，`scripts/` 存放管理员初始化、构建和部署工具。

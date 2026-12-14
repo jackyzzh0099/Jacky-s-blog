@@ -4,7 +4,7 @@ import { searchEverything } from "@/lib/db/queries";
 
 export const dynamic = "force-dynamic";
 
-export function GET(request: NextRequest) {
+export async function GET(request: NextRequest) {
   const started = Date.now();
   const query = (request.nextUrl.searchParams.get("q") ?? "").slice(0, 120).trim();
 
@@ -15,7 +15,7 @@ export function GET(request: NextRequest) {
     );
   }
 
-  const hits = searchEverything(query, 8).map((hit) => ({
+  const hits = (await searchEverything(query, 8)).map((hit) => ({
     id: hit.id,
     type: hit.type,
     title: hit.title,

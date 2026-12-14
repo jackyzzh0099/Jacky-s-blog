@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Eyebrow } from "./section-heading";
+import { PointerGrid } from "./pointer-grid";
 import { cn } from "@/lib/utils";
 
 export function PageHeader({
@@ -21,34 +22,29 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "relative overflow-hidden border-b border-line/[0.07] pb-10 pt-12 md:pt-16",
+        "page-heading editorial-heading",
         className,
       )}
     >
-      <div
-        className="pointer-events-none absolute -right-24 -top-24 h-[320px] w-[320px] rounded-full opacity-60 blur-[70px]"
-        style={{
-          background:
-            "radial-gradient(circle, rgb(var(--accent) / 0.10), transparent 70%)",
-        }}
-        aria-hidden="true"
-      />
+      <PointerGrid />
       <Eyebrow>{eyebrow}</Eyebrow>
-      <div className="mt-5 flex flex-col gap-5 md:flex-row md:items-end md:justify-between md:gap-10">
-        <h1 className="max-w-[22ch] text-[clamp(2rem,4.8vw,3.1rem)] font-semibold leading-[1.02] tracking-[-0.04em] text-fg">
-          {title}
-        </h1>
+      <div className="mt-4 flex min-w-0 flex-wrap items-end justify-between gap-x-10 gap-y-4 sm:mt-6">
+        <div className="min-w-0" data-grid-dim>
+          <h1 className="editorial-title max-w-[21ch] font-semibold text-fg">
+            {title}
+          </h1>
+          {description && (
+            <p className="mt-3 max-w-[61ch] text-pretty text-[clamp(0.9375rem,1.2vw,1.0625rem)] leading-relaxed text-muted sm:mt-4">
+              {description}
+            </p>
+          )}
+        </div>
         {meta && (
-          <div className="shrink-0 font-mono text-[10px] uppercase leading-relaxed tracking-[0.14em] text-faint">
+          <div className="editorial-header-meta max-w-full break-words font-mono text-[11px] uppercase leading-relaxed tracking-[0.09em] text-muted">
             {meta}
           </div>
         )}
       </div>
-      {description && (
-        <p className="mt-5 max-w-[58ch] text-[13.5px] leading-[1.75] text-muted">
-          {description}
-        </p>
-      )}
       {children}
     </header>
   );

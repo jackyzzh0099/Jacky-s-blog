@@ -6,9 +6,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Mark, Wordmark } from "./mark";
+import { LanguageToggle } from "./language-toggle";
 import { ThemeToggle } from "./theme-toggle";
 import { NAV_LINKS } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function Header({
   siteName,
@@ -17,6 +19,7 @@ export function Header({
   siteName: string;
   shortName: string;
 }) {
+  const t = useTranslations();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -31,10 +34,12 @@ export function Header({
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = open ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
+    if (!open) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
   }, [open]);
 
   const openSearch = () =>
@@ -46,76 +51,68 @@ export function Header({
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 border-b border-line/[0.07] transition-colors duration-300",
-        scrolled
-          ? "bg-bg/85 backdrop-blur-xl supports-[backdrop-filter]:bg-bg/70"
-          : "bg-bg/40 backdrop-blur-sm",
+        "site-header sticky top-0 z-50",
       )}
+      data-scrolled={scrolled}
     >
-      <div className="container-page flex h-16 items-center justify-between gap-6">
+      <div className="container-page flex h-[var(--header-h)] items-center justify-between gap-3 lg:gap-6">
         <Link
           href="/"
-          className="group flex items-center gap-2.5"
-          aria-label={`${siteName} — home`}
+          className="group flex min-w-0 items-center gap-2.5"
+          aria-label={t("{site} — home", { site: siteName })}
         >
-          <Mark className="text-fg transition-colors duration-300 group-hover:text-accent" />
+          <Mark className="shrink-0 text-fg transition-colors duration-300 group-hover:text-accent" />
           <Wordmark shortName={shortName} />
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
+        <nav className="hidden shrink-0 items-center gap-1 lg:flex" aria-label={t("Primary")}>
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
               href={link.href}
+              aria-current={isActive(link.href) ? "page" : undefined}
               className={cn(
-                "relative px-3 py-2 text-[13px] transition-colors duration-200",
+                "site-nav-link px-3 py-2 text-sm",
                 isActive(link.href)
                   ? "text-fg"
                   : "text-muted hover:text-fg",
               )}
             >
-              {isActive(link.href) && (
-                <span className="absolute left-1 top-1/2 h-1 w-1 -translate-y-1/2 rounded-full bg-accent" />
-              )}
-              <span className={isActive(link.href) ? "pl-2.5" : ""}>
-                {link.label}
-              </span>
+              {t(link.label)}
             </Link>
           ))}
         </nav>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <button
             type="button"
             onClick={openSearch}
             className="group hidden h-9 items-center gap-2 rounded-sm border border-line/10 pl-2.5 pr-2 text-muted transition-colors hover:border-line/20 hover:text-fg sm:flex"
-            aria-label="Search the site"
+            aria-label={t("Search the site")}
           >
             <Search className="h-[13px] w-[13px]" strokeWidth={1.7} />
             <span className="font-mono text-[10px] uppercase tracking-[0.12em]">
-              Search
+              {t("Search")}
             </span>
-            <kbd className="ml-1 rounded-[3px] border border-line/10 px-1 py-0.5 font-mono text-[9px] leading-none text-faint group-hover:text-muted">
-              ⌘K
-            </kbd>
           </button>
 
           <button
             type="button"
             onClick={openSearch}
-            className="flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:text-fg sm:hidden"
-            aria-label="Search"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:text-fg sm:hidden"
+            aria-label={t("Search")}
           >
             <Search className="h-4 w-4" strokeWidth={1.7} />
           </button>
 
           <ThemeToggle />
+          <LanguageToggle />
 
           <Link
             href="/admin"
-            className="hidden h-9 items-center rounded-sm px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-faint transition-colors hover:text-fg md:flex"
+            className="hidden h-9 items-center rounded-md px-2 text-xs text-muted transition-colors hover:text-fg lg:flex"
           >
-            Admin
+            {t("Admin")}
           </Link>
 
           <button
@@ -123,10 +120,10 @@ export function Header({
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
             aria-controls="mobile-nav"
-            aria-label={open ? "Close menu" : "Open menu"}
-            className="relative flex h-9 w-9 items-center justify-center rounded-sm text-fg md:hidden"
+            aria-label={open ? t("Close menu") : t("Open menu")}
+            className="relative flex h-11 w-11 items-center justify-center rounded-md text-fg lg:hidden"
           >
-            <span className="sr-only">Menu</span>
+            <span className="sr-only">{t("Menu")}</span>
             <span className="flex h-3 w-4 flex-col justify-between">
               <span
                 className={cn(
@@ -154,19 +151,18 @@ export function Header({
       {open && (
         <div
           id="mobile-nav"
-          className="border-t border-line/[0.07] bg-bg/95 backdrop-blur-xl md:hidden"
+          className="site-drawer max-h-[calc(100dvh_-_var(--header-h))] overflow-y-auto overscroll-contain border-t border-line/[0.09] bg-bg lg:hidden"
         >
-          <nav className="container-page flex flex-col py-2" aria-label="Mobile">
-            {[{ href: "/", label: "Home" }, ...NAV_LINKS].map((link, index) => (
+          <nav className="container-page flex flex-col py-2" aria-label={t("Mobile")}>
+            {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="flex items-center justify-between border-b border-line/[0.06] py-3.5 text-[15px] text-fg last:border-0"
+                onClick={() => setOpen(false)}
+                aria-current={isActive(link.href) ? "page" : undefined}
+                className={cn("border-b border-line/[0.07] py-3.5 text-base", isActive(link.href) ? "text-accent" : "text-fg")}
               >
-                <span>{link.label}</span>
-                <span className="font-mono text-[10px] text-faint">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
+                <span>{t(link.label)}</span>
               </Link>
             ))}
             <div className="flex items-center justify-between py-4">
@@ -174,9 +170,8 @@ export function Header({
                 href="/admin"
                 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted"
               >
-                Admin workspace
+                {t("Admin workspace")}
               </Link>
-              <span className="font-mono text-[10px] text-faint">⌘K search</span>
             </div>
           </nav>
         </div>

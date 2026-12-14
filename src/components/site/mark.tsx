@@ -42,11 +42,11 @@ export function Wordmark({
   className?: string;
 }) {
   return (
-    <span className={cn("flex items-baseline gap-1.5", className)}>
-      <span className="text-[15px] font-semibold tracking-tight text-fg">
+    <span className={cn("flex min-w-0 items-baseline gap-1.5", className)}>
+      <span className="truncate text-[15px] font-semibold tracking-tight text-fg">
         {shortName}
       </span>
-      <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-faint">
+      <span className="hidden shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-faint sm:inline">
         .blog
       </span>
     </span>

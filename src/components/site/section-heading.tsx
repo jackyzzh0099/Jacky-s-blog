@@ -5,14 +5,12 @@ import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function SectionHeading({
-  index,
   title,
   description,
   action,
   className,
   children,
 }: {
-  index: string;
   title: string;
   description?: string;
   action?: { href: string; label: string };
@@ -21,13 +19,10 @@ export function SectionHeading({
 }) {
   return (
     <div className={cn("border-t border-line/[0.09] pt-5", className)}>
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="flex items-baseline gap-4">
-          <span className="label pt-px">{index}</span>
-          <h2 className="text-[22px] font-semibold leading-none tracking-tighter text-fg md:text-[26px]">
-            {title}
-          </h2>
-        </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <h2 className="min-w-0 text-[clamp(1.5rem,3vw,2.25rem)] font-semibold leading-tight tracking-tight text-fg">
+          {title}
+        </h2>
         {action && (
           <Link
             href={action.href}
@@ -43,7 +38,7 @@ export function SectionHeading({
         {children}
       </div>
       {description && (
-        <p className="mt-3 max-w-[52ch] pl-0 text-[13px] leading-relaxed text-muted md:pl-[calc(2.5rem+1rem)]">
+        <p className="mt-2 max-w-[58ch] text-pretty text-sm leading-relaxed text-muted sm:text-base">
           {description}
         </p>
       )}
@@ -65,7 +60,7 @@ export function Eyebrow({
         className,
       )}
     >
-      <span className="h-px w-6 bg-line/25" aria-hidden="true" />
+      <span className="h-px w-6 shrink-0 bg-line/25" aria-hidden="true" />
       {children}
     </p>
   );

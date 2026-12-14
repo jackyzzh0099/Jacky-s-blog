@@ -4,20 +4,26 @@ import { Check, Copy, Minus, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Mermaid } from "./mermaid";
+import { useMarkdownDocument } from "./markdown-document";
 import type { RenderedPart } from "@/lib/markdown";
+import type { MarkdownHeadingColors } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 type FontSize = "sm" | "md" | "lg";
+const EMPTY_PARTS: RenderedPart[] = [];
 
 export function ArticleContent({
-  parts,
   readingMinutes,
   showToolbar = true,
+  headingColors,
 }: {
-  parts: RenderedPart[];
   readingMinutes: number;
   showToolbar?: boolean;
+  headingColors?: MarkdownHeadingColors;
 }) {
+  const t = useTranslations();
+  const parts = useMarkdownDocument()?.parts ?? EMPTY_PARTS;
   const rootRef = useRef<HTMLDivElement>(null);
   const [font, setFont] = useState<FontSize>("md");
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
@@ -43,12 +49,19 @@ export function ArticleContent({
     const root = rootRef.current;
     if (!root) return;
 
+    for (const table of root.querySelectorAll(".table-scroll")) {
+      table.setAttribute("aria-label", t("Table"));
+    }
+    for (const anchor of root.querySelectorAll(".heading-anchor")) {
+      anchor.setAttribute("aria-label", t("Link to this heading"));
+    }
+
     const figures = Array.from(
       root.querySelectorAll<HTMLElement>("figure[data-rehype-pretty-code-figure]"),
     );
 
     for (const figure of figures) {
-      if (figure.querySelector(".code-head")) continue;
+      const previousHead = figure.querySelector(".code-head");
       const pre = figure.querySelector("pre");
       const code = figure.querySelector("code");
       if (!pre) continue;
@@ -71,16 +84,16 @@ export function ArticleContent({
       const lineCount = code?.querySelectorAll("[data-line]").length ?? 0;
 
       // Line numbers are opt-in per block, but default on for long listings.
-      if (code && lineCount >= 10) {
+      if (!previousHead && code && lineCount >= 10) {
         code.dataset.lineNumbers = "";
       }
 
       const lines = document.createElement("button");
       lines.type = "button";
       lines.className = "code-copy";
-      lines.textContent = "Lines";
-      lines.setAttribute("aria-label", "Toggle line numbers");
-      lines.setAttribute("aria-pressed", String(Boolean(code?.dataset.lineNumbers)));
+      lines.textContent = t("Lines");
+      lines.setAttribute("aria-label", t("Toggle line numbers"));
+      lines.setAttribute("aria-pressed", String(code?.hasAttribute("data-line-numbers") ?? false));
       lines.addEventListener("click", () => {
         if (!code) return;
         if (code.dataset.lineNumbers === undefined) {
@@ -95,8 +108,8 @@ export function ArticleContent({
       const button = document.createElement("button");
       button.type = "button";
       button.className = "code-copy";
-      button.textContent = "Copy";
-      button.setAttribute("aria-label", `Copy ${language} code`);
+      button.textContent = t("Copy");
+      button.setAttribute("aria-label", t("Copy {language} code", { language }));
 
       button.addEventListener("click", async () => {
         const text = code?.textContent ?? "";
@@ -110,19 +123,20 @@ export function ArticleContent({
           document.execCommand("copy");
           area.remove();
         }
-        button.textContent = "Copied";
+        button.textContent = t("Copied");
         button.dataset.copied = "true";
         window.setTimeout(() => {
-          button.textContent = "Copy";
+          button.textContent = t("Copy");
           button.dataset.copied = "false";
         }, 1600);
       });
 
       head.append(label, actions);
       actions.append(lines, button);
-      figure.insertBefore(head, pre);
+      if (previousHead) previousHead.replaceWith(head);
+      else figure.insertBefore(head, pre);
     }
-  }, [parts]);
+  }, [parts, t]);
 
   /* Images: click to open a lightbox. */
   useEffect(() => {
@@ -158,23 +172,23 @@ export function ArticleContent({
   return (
     <>
       {showToolbar && (
-      <div className="mb-9 flex items-center justify-between border-y border-line/[0.08] py-2.5">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-y border-line/[0.08] py-2.5">
         <div className="flex items-center gap-3 font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
-          <span>Reading mode</span>
+          <span>{t("Reading")}</span>
           <span className="h-2.5 w-px bg-line/15" />
-          <span>{readingMinutes} min</span>
+          <span>{readingMinutes} {t("min")}</span>
         </div>
         <div className="flex items-center gap-1">
           <span className="mr-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-            Size
+            {t("Size")}
           </span>
           <button
             type="button"
             onClick={() => changeFont("sm")}
-            aria-label="Smaller text"
+            aria-label={t("Smaller text")}
             aria-pressed={font === "sm"}
             className={cn(
-              "flex h-6 w-6 items-center justify-center rounded-[3px] border transition-colors",
+              "flex h-9 w-9 items-center justify-center rounded-[3px] border transition-colors",
               font === "sm"
                 ? "border-line/25 text-fg"
                 : "border-line/10 text-faint hover:text-fg",
@@ -185,10 +199,10 @@ export function ArticleContent({
           <button
             type="button"
             onClick={() => changeFont("lg")}
-            aria-label="Larger text"
+            aria-label={t("Larger text")}
             aria-pressed={font === "lg"}
             className={cn(
-              "flex h-6 w-6 items-center justify-center rounded-[3px] border transition-colors",
+              "flex h-9 w-9 items-center justify-center rounded-[3px] border transition-colors",
               font === "lg"
                 ? "border-line/25 text-fg"
                 : "border-line/10 text-faint hover:text-fg",
@@ -199,20 +213,21 @@ export function ArticleContent({
           <button
             type="button"
             onClick={() => changeFont("md")}
-            className="ml-1 font-mono text-[9px] uppercase tracking-[0.1em] text-faint transition-colors hover:text-fg"
+            className="ml-1 min-h-9 px-1 font-mono text-[10px] uppercase tracking-[0.1em] text-faint transition-colors hover:text-fg"
           >
-            reset
+            {t("reset")}
           </button>
         </div>
       </div>
       )}
 
       <div ref={rootRef} className="article-body" data-font={font}>
-        <div className="prose-jb">
+        <div className="prose-jb" data-heading-colors={headingColors}>
           {parts.map((part, index) =>
             part.type === "html" ? (
               <div
                 key={index}
+                className="markdown-fragment"
                 dangerouslySetInnerHTML={{ __html: part.html ?? "" }}
               />
             ) : (
@@ -227,14 +242,14 @@ export function ArticleContent({
           className="lightbox"
           role="dialog"
           aria-modal="true"
-          aria-label="Image preview"
+          aria-label={t("Image preview")}
           onClick={() => setLightbox(null)}
         >
           <button
             type="button"
             onClick={() => setLightbox(null)}
             className="absolute right-5 top-5 flex h-9 w-9 items-center justify-center rounded-sm border border-white/15 text-white/70 transition-colors hover:text-white"
-            aria-label="Close preview"
+            aria-label={t("Close preview")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -253,6 +268,7 @@ export function ArticleContent({
 }
 
 export function CopyLinkButton({ url }: { url: string }) {
+  const t = useTranslations();
   const [copied, setCopied] = useState(false);
 
   return (
@@ -274,7 +290,7 @@ export function CopyLinkButton({ url }: { url: string }) {
       ) : (
         <Copy className="h-3 w-3" />
       )}
-      {copied ? "Copied" : "Copy link"}
+      {copied ? t("Copied") : t("Copy link")}
     </button>
   );
 }

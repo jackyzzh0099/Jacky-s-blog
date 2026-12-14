@@ -16,7 +16,6 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useTransition,
@@ -29,12 +28,15 @@ import {
   deletePost,
   exportPostMarkdown,
   importMarkdownFile,
-  previewMarkdown,
   savePost,
   togglePostStatus,
 } from "@/lib/actions/posts";
 import type { RenderedPart } from "@/lib/markdown";
+import { renderDocument } from "@/lib/render-document";
+import { readMarkdownFile, MAX_MARKDOWN_BYTES, MARKDOWN_LIMIT_MESSAGE } from "@/lib/markdown-file";
+import type { MarkdownHeadingColors } from "@/lib/site";
 import { cn, estimateReadingTime, slugify } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 export interface EditorPost {
   id?: string;
@@ -71,11 +73,14 @@ export function PostEditor({
   initial,
   categories,
   tagSuggestions,
+  headingColors,
 }: {
   initial: EditorPost | null;
   categories: { id: string; name: string }[];
   tagSuggestions: string[];
+  headingColors: MarkdownHeadingColors;
 }) {
+  const t = useTranslations();
   const router = useRouter();
   const [form, setForm] = useState<EditorPost>(initial ?? EMPTY);
   const [mode, setMode] = useState<"write" | "split" | "preview">("split");
@@ -89,6 +94,12 @@ export function PostEditor({
   const [previewing, setPreviewing] = useState(false);
   const [picker, setPicker] = useState<"cover" | "insert" | null>(null);
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<number | null>(null);
+  useEffect(() => {
+    if (importing || importProgress === null) return;
+    const timer = window.setTimeout(() => setImportProgress(null), 900);
+    return () => window.clearTimeout(timer);
+  }, [importing, importProgress]);
   const [restorable, setRestorable] = useState<{ at: string; data: EditorPost } | null>(
     null,
   );
@@ -136,21 +147,26 @@ export function PostEditor({
     }
   }, [initial, storageKey]);
 
-  /* ── live preview (server-rendered for fidelity) ─────────────────────── */
+  /* ── live preview ────────────────────────────────────────────────────── */
 
   useEffect(() => {
     if (mode === "write") return;
+    const controller = new AbortController();
     let cancelled = false;
     setPreviewing(true);
     const timer = window.setTimeout(async () => {
-      const result = await previewMarkdown(form.content);
-      if (cancelled) return;
-      if (result.ok && result.parts) setPreview({ parts: result.parts });
-      else setPreview(null);
-      setPreviewing(false);
-    }, 550);
+      try {
+        const doc = await renderDocument(form.content, controller.signal);
+        if (!cancelled) setPreview({ parts: doc.parts });
+      } catch {
+        if (!cancelled) setPreview(null);
+      } finally {
+        if (!cancelled) setPreviewing(false);
+      }
+    }, form.content.length >= 32_000 ? 950 : 550);
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [form.content, mode]);
@@ -283,11 +299,39 @@ export function PostEditor({
   /* ── import / export ────────────────────────────────────────────────── */
 
   async function onImport(file: File) {
+    if (file.size > MAX_MARKDOWN_BYTES) {
+      setNotice({ tone: "error", message: MARKDOWN_LIMIT_MESSAGE });
+      if (importRef.current) importRef.current.value = "";
+      return;
+    }
     setImporting(true);
+    setImportProgress(0);
+    setNotice(null);
     try {
-      const text = await file.text();
+      const text = await readMarkdownFile(file, setImportProgress);
+      if (!text.trim()) {
+        setImportProgress(null);
+        setNotice({ tone: "error", message: "The article body is empty." });
+        return;
+      }
+      // Plain Markdown needs no server round trip or metadata replacement.
+      if (!/^---[ \t]*\r?\n/.test(text)) {
+        const heading = /^\s*#[ \t]+([^\r\n]+)(?:\r?\n|$)/.exec(text);
+        const title = heading?.[1].trim() || file.name.replace(/\.(md|markdown)$/i, "");
+        setForm((prev) => ({
+          ...prev,
+          title: prev.title || title.slice(0, 180),
+          content: heading && (!prev.title || prev.title === title) && text.slice(heading[0].length).trim()
+            ? text.slice(heading[0].length).trimStart()
+            : text,
+        }));
+        setDirty(true);
+        setNotice({ tone: "success", message: t("Imported {file}. Review and save.", { file: file.name }) });
+        return;
+      }
       const result = await importMarkdownFile(file.name, text);
       if (!result.ok) {
+        setImportProgress(null);
         setNotice({ tone: "error", message: result.error });
         return;
       }
@@ -313,7 +357,8 @@ export function PostEditor({
           : `Imported “${file.name}”. Field “${draft.categoryName}” was not found, pick one manually.`,
       });
     } catch {
-      setNotice({ tone: "error", message: "Could not read that file." });
+      setImportProgress(null);
+      setNotice({ tone: "error", message: "Import failed. Check the file and your sign-in, then retry." });
     } finally {
       setImporting(false);
       if (importRef.current) importRef.current.value = "";
@@ -339,11 +384,16 @@ export function PostEditor({
     URL.revokeObjectURL(url);
   }
 
-  const words = useMemo(
-    () => form.content.split(/\s+/).filter(Boolean).length,
-    [form.content],
-  );
-  const reading = useMemo(() => estimateReadingTime(form.content), [form.content]);
+  const [{ words, reading }, setCounts] = useState({ words: 0, reading: 1 });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCounts({
+        words: form.content.match(/\S+/g)?.length ?? 0,
+        reading: estimateReadingTime(form.content),
+      });
+    }, form.content.length >= 32_000 ? 700 : 100);
+    return () => window.clearTimeout(timer);
+  }, [form.content]);
   const dirtySinceSave = dirty && !saving;
 
   return (
@@ -355,13 +405,13 @@ export function PostEditor({
             href="/admin/posts"
             className="font-mono text-[9px] uppercase tracking-[0.14em] text-faint transition-colors hover:text-fg"
           >
-            ← Articles
+            {t("← Articles")}
           </Link>
           <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-faint">
             /
           </span>
           <span className="truncate font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-            {form.id ? "Edit" : "New"}
+            {form.id ? t("Edit") : t("New")}
           </span>
           <span
             className={cn(
@@ -371,7 +421,7 @@ export function PostEditor({
                 : "border-signal/30 bg-signal/[0.06] text-signal",
             )}
           >
-            {form.status}
+            {t(form.status)}
           </span>
           <span className="hidden font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:inline">
             {saving
@@ -398,6 +448,7 @@ export function PostEditor({
           <button
             type="button"
             onClick={() => importRef.current?.click()}
+            disabled={importing || saving}
             className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-line/12 px-2 font-mono text-[9px] uppercase tracking-[0.12em] text-muted transition-colors hover:text-fg"
           >
             {importing ? (
@@ -405,7 +456,7 @@ export function PostEditor({
             ) : (
               <Upload className="h-3 w-3" />
             )}
-            Import .md
+            {t("Import .md")}
           </button>
 
           <div className="flex items-center overflow-hidden rounded-[3px] border border-line/12">
@@ -427,7 +478,7 @@ export function PostEditor({
                     : "text-faint hover:text-fg",
                 )}
               >
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
           </div>
@@ -440,7 +491,7 @@ export function PostEditor({
                 className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-line/12 px-2 font-mono text-[9px] uppercase tracking-[0.12em] text-muted transition-colors hover:text-fg"
               >
                 <Eye className="h-3 w-3" />
-                View
+                {t("View")}
               </Link>
               <button
                 type="button"
@@ -460,7 +511,7 @@ export function PostEditor({
             className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-line/12 px-2 font-mono text-[9px] uppercase tracking-[0.12em] text-muted transition-colors hover:text-fg disabled:opacity-50"
           >
             <Save className="h-3 w-3" />
-            Save draft
+            {t("Save draft")}
           </button>
           <button
             type="button"
@@ -469,15 +520,25 @@ export function PostEditor({
             className="inline-flex h-7 items-center gap-1.5 rounded-[3px] bg-fg px-2.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bg transition-colors hover:bg-accent hover:text-white disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-            {form.status === "published" ? "Update" : "Publish"}
+            {form.status === "published" ? t("Update") : t("Publish")}
           </button>
         </div>
       </div>
 
+      {importProgress !== null && (
+        <progress aria-label={t("Import .md")} className="mt-3 block h-1 w-full accent-accent"
+          value={importing && importProgress === 100 ? undefined : importProgress} max={100} />
+      )}
+      {notice && (
+        <div className="mt-3 break-words" role="status">
+          <InlineNotice tone={notice.tone}>{notice.message}</InlineNotice>
+        </div>
+      )}
+
       {restorable && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-accent/25 bg-accent/[0.05] px-3 py-2">
           <p className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-accent">
-            Local draft from {new Date(restorable.at).toLocaleString()} found
+            {t("Local draft from")} {new Date(restorable.at).toLocaleString(t.language === "zh" ? "zh-CN" : "en-US")} {t("found")}
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -489,7 +550,7 @@ export function PostEditor({
               }}
               className="font-mono text-[9px] uppercase tracking-[0.12em] text-accent underline underline-offset-2"
             >
-              Restore
+              {t("Restore")}
             </button>
             <button
               type="button"
@@ -499,7 +560,7 @@ export function PostEditor({
               }}
               className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint hover:text-fg"
             >
-              Discard
+              {t("Discard")}
             </button>
           </div>
         </div>
@@ -508,14 +569,14 @@ export function PostEditor({
       <input
         value={form.title}
         onChange={(event) => set("title", event.target.value)}
-        placeholder="Untitled article"
-        aria-label="Article title"
+        placeholder={t("Untitled article")}
+        aria-label={t("Article title")}
         className="mt-6 w-full bg-transparent text-[clamp(1.7rem,3vw,2.4rem)] font-semibold leading-tight tracking-[-0.03em] text-fg outline-none placeholder:text-faint/50"
       />
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="mt-5 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
         {/* editor / preview */}
-        <div className="min-w-0 overflow-hidden rounded-sm border border-line/[0.09]">
+        <div className="editor-shell min-w-0 overflow-hidden rounded-lg border border-line/[0.09]">
           <div className="flex flex-wrap items-center gap-0.5 border-b border-line/[0.07] px-2 py-1.5">
             {[
               { label: "H2", run: () => applyBlock("## ") },
@@ -533,12 +594,12 @@ export function PostEditor({
               { label: "```", run: () => insertSnippet("```ts\n\n```") },
             ].map((tool) => (
               <button
-                key={tool.label}
+                key={t(tool.label)}
                 type="button"
                 onClick={tool.run}
                 className="rounded-[2px] px-1.5 py-1 font-mono text-[9.5px] text-faint transition-colors hover:bg-line/[0.06] hover:text-fg"
               >
-                {tool.label}
+                {t(tool.label)}
               </button>
             ))}
             <span className="mx-1 h-3 w-px bg-line/12" />
@@ -548,14 +609,14 @@ export function PostEditor({
               className="inline-flex items-center gap-1 rounded-[2px] px-1.5 py-1 font-mono text-[9.5px] text-faint transition-colors hover:bg-line/[0.06] hover:text-fg"
             >
               <ImagePlus className="h-3 w-3" />
-              image
+              {t("image")}
             </button>
           </div>
 
           <div
             className={cn(
-              "grid max-h-[72vh] min-h-[52vh]",
-              mode === "split" && "md:grid-cols-2 md:divide-x md:divide-line/[0.07]",
+              "grid max-h-[65svh] min-h-[clamp(16rem,48svh,38rem)]",
+              mode === "split" && "editor-split",
             )}
           >
             {mode !== "preview" && (
@@ -564,12 +625,17 @@ export function PostEditor({
                 value={form.content}
                 onChange={(event) => set("content", event.target.value)}
                 placeholder={
-                  "Write in Markdown…\n\n## A heading\n\nParagraph, `inline code`, $math$ and ```mermaid blocks all render exactly as they will on the site."
+                  t("Write in Markdown… ## A heading Paragraph, `inline code`, $math$ and ```mermaid blocks all render exactly as they will on the site.")
                 }
-                spellCheck
-                className="md-editor min-h-[52vh]"
+                spellCheck={form.content.length < 32_000}
+                className="md-editor min-h-[clamp(16rem,48svh,38rem)]"
                 onDrop={async (event) => {
                   const file = event.dataTransfer.files?.[0];
+                  if (file && /\.(md|markdown)$/i.test(file.name)) {
+                    event.preventDefault();
+                    if (!importing && !saving) void onImport(file);
+                    return;
+                  }
                   if (!file || !file.type.startsWith("image/")) return;
                   event.preventDefault();
                   const formData = new FormData();
@@ -585,19 +651,20 @@ export function PostEditor({
             )}
 
             {mode !== "write" && (
-              <div className="max-h-[72vh] overflow-y-auto px-5 py-4">
+              <div className="max-h-[65svh] min-w-0 overflow-y-auto p-3.5 sm:p-5">
                 {previewing && !preview && (
                   <div className="flex items-center gap-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Rendering
+                    {t("Rendering")}
                   </div>
                 )}
                 {preview ? (
-                  <div className="prose-jb text-[13.5px]">
+                  <div className="prose-jb text-[13.5px]" data-heading-colors={headingColors}>
                     {preview.parts.map((part, index) =>
                       part.type === "html" ? (
                         <div
                           key={index}
+                          className="markdown-fragment"
                           dangerouslySetInnerHTML={{ __html: part.html ?? "" }}
                         />
                       ) : (
@@ -608,7 +675,7 @@ export function PostEditor({
                 ) : (
                   !previewing && (
                     <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
-                      Nothing to preview yet
+                      {t("Nothing to preview yet")}
                     </p>
                   )
                 )}
@@ -616,27 +683,27 @@ export function PostEditor({
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-line/[0.07] px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-            <span>{words} words · {reading} min</span>
-            <span>{form.content.length} chars</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/[0.07] px-3 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+            <span>{words} {t("words ·")} {reading} {t("min")}</span>
+            <span>{form.content.length} {t("chars")}</span>
           </div>
         </div>
 
         {/* metadata */}
-        <div className="self-start xl:sticky xl:top-20">
-          <div className="rounded-sm border border-line/[0.09] p-4">
-            <p className="label mb-4">Metadata</p>
+        <div className="min-w-0 self-start xl:sticky xl:top-20">
+          <div className="rounded-lg border border-line/[0.09] bg-card p-4">
+            <p className="label mb-4">{t("Metadata")}</p>
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Slug
+                {t("Slug")}
               </span>
               <div className="flex items-center gap-1 border border-line/10 bg-elev/60 px-2">
                 <span className="font-mono text-[10px] text-faint">/blog/</span>
                 <input
                   value={form.slug}
                   onChange={(event) => set("slug", event.target.value)}
-                  placeholder={slugify(form.title) || "auto"}
+                  placeholder={slugify(form.title) || t("auto")}
                   className="h-8 w-full bg-transparent font-mono text-[11px] text-fg outline-none placeholder:text-faint"
                 />
               </div>
@@ -644,27 +711,27 @@ export function PostEditor({
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Description
+                {t("Description")}
               </span>
               <textarea
                 value={form.description}
                 onChange={(event) => set("description", event.target.value)}
                 rows={3}
-                placeholder="One or two sentences used in listings, search and social cards."
+                placeholder={t("One or two sentences used in listings, search and social cards.")}
                 className="field resize-none text-[12px]"
               />
             </label>
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Field
+                {t("Field")}
               </span>
               <select
                 value={form.categoryId}
                 onChange={(event) => set("categoryId", event.target.value)}
                 className="field h-8 text-[12px]"
               >
-                <option value="">Uncategorised</option>
+                <option value="">{t("Uncategorised")}</option>
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -675,7 +742,7 @@ export function PostEditor({
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Tags
+                {t("Tags")}
               </span>
               <input
                 value={form.tags.join(", ")}
@@ -688,7 +755,7 @@ export function PostEditor({
                       .filter(Boolean),
                   )
                 }
-                placeholder="Rust, Linux, Performance"
+                placeholder={t("C, Linux, pointers")}
                 className="field h-8 text-[12px]"
                 list="tag-suggestions"
               />
@@ -701,7 +768,7 @@ export function PostEditor({
 
             <div className="mb-3">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Cover
+                {t("Cover")}
               </span>
               <div className="flex items-center gap-2">
                 <div className="h-10 w-16 shrink-0 overflow-hidden rounded-[2px] border border-line/10 bg-elev">
@@ -716,7 +783,7 @@ export function PostEditor({
                 <input
                   value={form.cover}
                   onChange={(event) => set("cover", event.target.value)}
-                  placeholder="/covers/memory.svg"
+                  placeholder="/images/cover.webp"
                   className="field h-8 min-w-0 flex-1 text-[11px]"
                 />
               </div>
@@ -726,13 +793,13 @@ export function PostEditor({
                 className="mt-2 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.1em] text-faint transition-colors hover:text-fg"
               >
                 <ImagePlus className="h-3 w-3" />
-                Pick from library
+                {t("Pick from library")}
               </button>
             </div>
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Publish date
+                {t("Publish date")}
               </span>
               <input
                 type="date"
@@ -744,7 +811,7 @@ export function PostEditor({
 
             <label className="flex items-center justify-between border-t border-line/[0.07] pt-3">
               <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Feature on home
+                {t("Feature on home")}
               </span>
               <input
                 type="checkbox"
@@ -756,10 +823,10 @@ export function PostEditor({
           </div>
 
           <div className="mt-3 space-y-2">
-            {notice && <InlineNotice tone={notice.tone}>{notice.message}</InlineNotice>}
             {form.id && (
               <div className="flex items-center justify-between gap-2 border border-line/[0.09] px-3 py-2">
                 <DangerButton
+                  successMessage="Article deleted."
                   action={async () => {
                     const result = await deletePost(form.id as string);
                     if (result.ok) router.replace("/admin/posts");
@@ -786,7 +853,7 @@ export function PostEditor({
                   }}
                   className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint transition-colors hover:text-fg"
                 >
-                  {form.status === "published" ? "Unpublish" : "Publish"}
+                  {form.status === "published" ? t("Unpublish") : t("Publish")}
                 </button>
               </div>
             )}
@@ -795,7 +862,7 @@ export function PostEditor({
               target={form.slug ? "_blank" : undefined}
               className="flex items-center justify-between border border-line/[0.09] px-3 py-2 font-mono text-[9px] uppercase tracking-[0.1em] text-faint transition-colors hover:text-fg"
             >
-              Preview URL
+              {t("Preview URL")}
               <ArrowUpRight className="h-3 w-3" />
             </Link>
           </div>

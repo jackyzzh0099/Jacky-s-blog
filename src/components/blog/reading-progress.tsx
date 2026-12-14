@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 
 /** Hairline progress bar bound to document scroll position. */
 export function ReadingProgress() {
+  const t = useTranslations();
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export function ReadingProgress() {
     <div
       className="fixed inset-x-0 top-0 z-[60] h-[2px] bg-transparent"
       role="progressbar"
-      aria-label="Reading progress"
+      aria-label={t("Reading progress")}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progress * 100)}

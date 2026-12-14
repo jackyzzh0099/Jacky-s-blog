@@ -3,8 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * Coarse gate for the workspace: presence of a session cookie.
  * The authoritative check (does this token exist, is it expired, who is it?)
- * happens server-side in `app/admin/(workspace)/layout.tsx`, because the
- * session store is SQLite and cannot be read from the edge runtime.
+ * happens in the workspace layout and login page. Always let the login
+ * page validate the cookie so a revoked session cannot cause a loop.
  */
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -17,12 +17,6 @@ export function middleware(request: NextRequest) {
       url.search = "";
       return NextResponse.redirect(url);
     }
-  }
-
-  if (pathname === "/admin/login" && request.cookies.get("jb_session")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/admin";
-    return NextResponse.redirect(url);
   }
 
   return NextResponse.next();

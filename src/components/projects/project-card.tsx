@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ArrowUpRight, GitBranch } from "lucide-react";
 
-import type { Project, ProjectStatus } from "@/lib/db/types";
+import { CoverArtwork } from "@/components/site/cover-artwork";
+import type { ProjectStatus, ProjectSummary } from "@/lib/db/types";
 import { cn } from "@/lib/utils";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const STATUS_META: Record<
   ProjectStatus,
@@ -30,86 +32,67 @@ export const STATUS_META: Record<
   },
 };
 
-export function StatusBadge({
+export async function StatusBadge({
   status,
   className,
 }: {
   status: string;
   className?: string;
 }) {
+  const t = await getTranslations();
   const meta = STATUS_META[(status as ProjectStatus) ?? "active"] ?? STATUS_META.active;
   return (
     <span
+      data-status={status}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-[3px] border px-1.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em]",
+        "inline-flex w-max shrink-0 items-center whitespace-nowrap gap-1.5 rounded-[3px] border px-1.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em]",
         meta.className,
         className,
       )}
     >
-      <span className={cn("h-1 w-1 rounded-full", meta.dot)} />
-      {meta.label}
+      <span className={cn("h-1 w-1 shrink-0 rounded-full", meta.dot)} />
+      {t(meta.label)}
     </span>
   );
 }
 
-export function ProjectCard({ project }: { project: Project }) {
+export async function ProjectCard({
+  project,
+  heading: Heading = "h3",
+  featured = false,
+}: {
+  project: ProjectSummary;
+  heading?: "h2" | "h3";
+  featured?: boolean;
+}) {
+  const t = await getTranslations();
   return (
-    <article className="group relative">
-      <Link href={`/projects/${project.slug}`} className="block">
-        <div className="relative overflow-hidden rounded-sm border border-line/[0.09] bg-elev">
-          <div className="aspect-[16/10] w-full">
-            {project.cover ? (
-              <img
-                src={project.cover}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover transition-transform duration-[900ms] ease-precise group-hover:scale-[1.028]"
-              />
-            ) : (
-              <div className="h-full w-full bg-[radial-gradient(circle_at_70%_20%,rgb(var(--accent)/0.16),transparent_60%)]" />
+    <article className="project-entry group min-w-0" data-featured={featured}>
+      <Link href={`/projects/${project.slug}`} prefetch={false} className="project-link">
+        <div className="project-cover relative min-w-0">
+          <CoverArtwork src={project.cover} className="project-artwork" ratio="aspect-[16/10]" />
+          <StatusBadge status={project.status} className="project-status absolute left-3 top-3" />
+        </div>
+        <div className="project-caption min-w-0">
+          <div className="project-copy">
+            {project.year && <p className="mb-2 font-mono text-[10px] text-muted">{project.year}</p>}
+            <div className="flex items-center justify-between gap-3">
+              <Heading className="project-title min-w-0">{project.title}</Heading>
+              <ArrowUpRight className="entry-arrow h-4 w-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+            </div>
+            <p className="mt-2 max-w-[54ch] text-sm leading-relaxed text-muted">{project.summary}</p>
+            {(project.stack.length > 0 || project.repo_url) && (
+              <ul className="project-stack mt-4 font-mono text-[10px] text-muted">
+                {project.stack.slice(0, 4).map((tech) => <li key={tech}>{tech}</li>)}
+                {project.repo_url && (
+                  <li className="project-source">
+                    <GitBranch className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    {t("Source")}
+                  </li>
+                )}
+              </ul>
             )}
           </div>
-          <div className="absolute left-3 top-3">
-            <StatusBadge status={project.status} className="border-line/20 bg-bg/70 backdrop-blur" />
-          </div>
-        </div>
-
-        <div className="mt-4 flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2.5">
-              <h3 className="text-[18px] font-semibold tracking-tight text-fg transition-colors group-hover:text-accent">
-                {project.title}
-              </h3>
-              <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
-                {project.year}
-              </span>
-            </div>
-            <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-muted">
-              {project.summary}
-            </p>
-          </div>
-          <ArrowUpRight
-            className="mt-1 h-4 w-4 shrink-0 text-faint transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent"
-            strokeWidth={1.6}
-          />
-        </div>
-
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-          {project.stack.slice(0, 4).map((tech) => (
-            <span
-              key={tech}
-              className="rounded-[3px] border border-line/[0.09] px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.06em] text-faint"
-            >
-              {tech}
-            </span>
-          ))}
-          {project.repo_url && (
-            <span className="ml-1 inline-flex items-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.08em] text-faint">
-              <GitBranch className="h-2.5 w-2.5" />
-              repo
-            </span>
-          )}
         </div>
       </Link>
     </article>

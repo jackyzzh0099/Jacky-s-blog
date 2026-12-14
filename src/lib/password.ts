@@ -1,28 +1,20 @@
 import crypto from "node:crypto";
 
-const KEY_LENGTH = 64;
-const SCRYPT = { N: 16384, r: 8, p: 1 } as const;
-
-/** scrypt with a per-password salt. Format: `scrypt$<salt>$<hash>`. */
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(password, salt, KEY_LENGTH, SCRYPT);
-  return `scrypt$${salt.toString("hex")}$${derived.toString("hex")}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const parts = stored.split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-  const salt = Buffer.from(parts[1], "hex");
-  const expected = Buffer.from(parts[2], "hex");
-  if (expected.length === 0) return false;
-
-  const derived = crypto.scryptSync(password, salt, expected.length, SCRYPT);
-  return (
-    derived.length === expected.length && crypto.timingSafeEqual(derived, expected)
-  );
-}
+export const DERIVED_PASSWORD = /^[a-f0-9]{64}$/;
 
 export function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+export function passwordVerifier(derived: string): string {
+  if (!DERIVED_PASSWORD.test(derived)) throw new Error("Invalid credential format");
+  const salt = crypto.randomBytes(16).toString("hex");
+  return "pbkdf2-v1:" + salt + ":" + sha256(salt + ":" + derived);
+}
+
+export function verifyPassword(derived: string, stored: string): boolean {
+  const match = /^pbkdf2-v1:([a-f0-9]{32}):([a-f0-9]{64})$/.exec(stored);
+  if (!match || !DERIVED_PASSWORD.test(derived)) return false;
+  const digest = sha256(match[1] + ":" + derived);
+  return crypto.timingSafeEqual(Buffer.from(digest, "hex"), Buffer.from(match[2], "hex"));
 }

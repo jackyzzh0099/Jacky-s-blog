@@ -15,7 +15,7 @@ export async function GET(
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const record = getMediaByKey(key);
+  const record = await getMediaByKey(key);
   if (!record) return new NextResponse("Not found", { status: 404 });
 
   const buffer = await readUpload(key);
@@ -38,5 +38,5 @@ export async function GET(
     );
   }
 
-  return new NextResponse(new Uint8Array(buffer), { status: 200, headers });
+  return new NextResponse(buffer, { status: 200, headers });
 }

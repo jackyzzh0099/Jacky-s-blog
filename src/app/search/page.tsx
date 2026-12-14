@@ -8,15 +8,19 @@ import { EmptyState } from "@/components/site/empty-state";
 import { PageHeader } from "@/components/site/page-header";
 import { listTagsWithCounts, searchEverything } from "@/lib/db/queries";
 import { escapeRegExp } from "@/lib/utils";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Search",
-  description: "Search every article, project and tag on the site.",
-  alternates: { canonical: "/search" },
-  robots: { index: false, follow: true },
-};
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return {
+    title: t("Search"),
+    description: t("Search every article, project and tag on the site."),
+    alternates: { canonical: "/search" },
+    robots: { index: false, follow: true },
+  };
+}
 
 function highlight(text: string, query: string): ReactNode {
   if (!query) return text;
@@ -32,45 +36,46 @@ export default async function SearchPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const t = await getTranslations();
   const sp = await searchParams;
   const raw = Array.isArray(sp.q) ? sp.q[0] : sp.q;
   const query = (raw ?? "").slice(0, 120).trim();
-  const hits = query ? searchEverything(query, 24) : [];
-  const tags = listTagsWithCounts().slice(0, 16);
+  const hits = query ? await searchEverything(query, 24) : [];
+  const tags = (await listTagsWithCounts()).slice(0, 16);
 
   const posts = hits.filter((hit) => hit.type === "post");
   const projects = hits.filter((hit) => hit.type === "project");
 
   return (
-    <div className="container-page pb-10">
+    <div className="container-page page-shell">
       <PageHeader
-        eyebrow="Index / Search"
-        title="Find something"
-        description="Full-text search across titles, descriptions, article bodies, tags, categories and project notes. Press ⌘K anywhere for the quick palette."
+        eyebrow={t("Index / Search")}
+        title={t("Find something")}
+        description={t("Full-text search across titles, descriptions, article bodies, tags, categories and project notes. Press ⌘K anywhere for the quick palette.")}
         meta={
           query ? (
             <>
-              {hits.length} result{hits.length === 1 ? "" : "s"}
+              {t.count(hits.length, "result")}
               <br />
-              for “{query}”
+              {t("for “{query}”", { query })}
             </>
           ) : (
             <>
               Ctrl K / ⌘K
               <br />
-              quick search
+              {t("quick search")}
             </>
           )
         }
       />
 
-      <div className="mt-8 max-w-[720px]">
+      <div className="mt-6 max-w-[46rem] sm:mt-8">
         <SearchInput initial={query} />
       </div>
 
       {!query && (
         <div className="mt-10">
-          <p className="label mb-4">Try a tag</p>
+          <p className="label mb-4">{t("Try a tag")}</p>
           <div className="flex flex-wrap gap-2">
             {tags.map((tag) => (
               <Link
@@ -89,20 +94,19 @@ export default async function SearchPage({
       {query && hits.length === 0 && (
         <div className="mt-10">
           <EmptyState
-            code="0x01 / NO INDEX ENTRY"
-            title={`No results for “${query}”`}
-            description="Search is literal — try a shorter term, a different spelling, or a tag like memory, raft, ebpf or rust."
-            action={{ href: "/blog", label: "Browse all writing" }}
+            title={t("No results for “{query}”", { query })}
+            description={t("Try a shorter query or a tag like Linux, C or Shell.")}
+            action={{ href: "/blog", label: t("Browse all writing") }}
           />
         </div>
       )}
 
       {query && hits.length > 0 && (
-        <div className="mt-12 space-y-14">
+        <div className="mt-8 max-w-[64rem] space-y-10 sm:mt-10 sm:space-y-12">
           {posts.length > 0 && (
             <section>
               <div className="flex items-baseline gap-3 border-t border-line/[0.09] pt-4">
-                <span className="label">Articles</span>
+                <span className="label">{t("Articles")}</span>
                 <span className="font-mono text-[9.5px] text-faint">
                   {posts.length}
                 </span>
@@ -112,7 +116,7 @@ export default async function SearchPage({
                   <li key={hit.id}>
                     <Link
                       href={hit.href}
-                      className="group grid gap-2 border-b border-line/[0.07] py-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:gap-6"
+                      className="index-row group grid gap-2 border-b border-line/[0.07] px-2 py-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:gap-6"
                     >
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-2.5">
@@ -121,12 +125,12 @@ export default async function SearchPage({
                             {highlight(hit.title, query)}
                           </h3>
                         </div>
-                        <p className="mt-1.5 pl-[22px] line-clamp-2 text-[12.5px] leading-relaxed text-muted">
+                        <p className="mt-1.5 pl-[22px] text-sm leading-relaxed text-muted">
                           {highlight(hit.excerpt, query)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 pl-[22px] font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:justify-end sm:pl-0">
-                        <span>{hit.category}</span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 pl-[22px] font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:justify-end sm:pl-0">
+                        <span>{hit.category && t(hit.category)}</span>
                         <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-60" />
                       </div>
                     </Link>
@@ -139,7 +143,7 @@ export default async function SearchPage({
           {projects.length > 0 && (
             <section>
               <div className="flex items-baseline gap-3 border-t border-line/[0.09] pt-4">
-                <span className="label">Projects</span>
+                <span className="label">{t("Projects")}</span>
                 <span className="font-mono text-[9.5px] text-faint">
                   {projects.length}
                 </span>
@@ -149,7 +153,7 @@ export default async function SearchPage({
                   <li key={hit.id}>
                     <Link
                       href={hit.href}
-                      className="group grid gap-2 border-b border-line/[0.07] py-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:gap-6"
+                      className="index-row group grid gap-2 border-b border-line/[0.07] px-2 py-5 sm:grid-cols-[minmax(0,1fr)_150px] sm:gap-6"
                     >
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-2.5">
@@ -158,11 +162,11 @@ export default async function SearchPage({
                             {highlight(hit.title, query)}
                           </h3>
                         </div>
-                        <p className="mt-1.5 pl-[22px] line-clamp-2 text-[12.5px] leading-relaxed text-muted">
+                        <p className="mt-1.5 pl-[22px] text-sm leading-relaxed text-muted">
                           {highlight(hit.excerpt, query)}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 pl-[22px] font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:justify-end sm:pl-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 pl-[22px] font-mono text-[9px] uppercase tracking-[0.12em] text-faint sm:justify-end sm:pl-0">
                         <span>{hit.tags?.slice(0, 2).join(" · ")}</span>
                         <ArrowUpRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-60" />
                       </div>

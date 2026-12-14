@@ -1,9 +1,10 @@
 "use client";
 
 import { Loader2, Trash2 } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function StatTile({
   label,
@@ -32,11 +33,12 @@ export function StatTile({
 }
 
 export function StatusPill({ status }: { status: string }) {
+  const t = useTranslations();
   const published = status === "published";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em]",
+        "inline-flex w-max shrink-0 items-center whitespace-nowrap gap-1.5 rounded-[2px] border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em]",
         published
           ? "border-accent/30 bg-accent/[0.07] text-accent"
           : "border-signal/30 bg-signal/[0.06] text-signal",
@@ -44,29 +46,35 @@ export function StatusPill({ status }: { status: string }) {
     >
       <span
         className={cn(
-          "h-1 w-1 rounded-full",
+          "h-1 w-1 shrink-0 rounded-full",
           published ? "bg-accent" : "bg-signal",
         )}
       />
-      {published ? "Published" : "Draft"}
+      {published ? t("Published") : t("Draft")}
     </span>
   );
 }
 
 /** Two-step destructive action — no native dialogs. */
+export const AdminNotice = createContext<(message: string) => void>(() => {});
+
 export function DangerButton({
   action,
+  successMessage,
   label = "Delete",
   confirmLabel = "Confirm delete",
   className,
   icon = true,
 }: {
   action: () => Promise<{ ok: boolean; error?: string }>;
+  successMessage?: string;
   label?: string;
   confirmLabel?: string;
   className?: string;
   icon?: boolean;
 }) {
+  const t = useTranslations();
+  const notify = useContext(AdminNotice);
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -91,6 +99,7 @@ export function DangerButton({
           startTransition(async () => {
             const result = await action();
             if (!result.ok) setError(result.error ?? "That did not work.");
+            else if (successMessage) notify(successMessage);
             setArmed(false);
           });
         }}
@@ -107,11 +116,11 @@ export function DangerButton({
         ) : (
           icon && <Trash2 className="h-3 w-3" />
         )}
-        {armed ? confirmLabel : label}
+        {t(armed ? confirmLabel : label)}
       </button>
       {error && (
         <span className="max-w-[240px] font-mono text-[9px] leading-relaxed text-[#E88BA0]">
-          {error}
+          {t(error)}
         </span>
       )}
     </span>
@@ -125,6 +134,7 @@ export function InlineNotice({
   tone?: "neutral" | "success" | "error";
   children: React.ReactNode;
 }) {
+  const t = useTranslations();
   return (
     <p
       className={cn(
@@ -134,7 +144,7 @@ export function InlineNotice({
         tone === "neutral" && "border-line/12 bg-line/[0.03] text-muted",
       )}
     >
-      {children}
+      {typeof children === "string" ? t(children) : children}
     </p>
   );
 }

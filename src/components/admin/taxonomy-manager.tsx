@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { DangerButton, InlineNotice } from "./bits";
 import { deleteCategory, deleteTag, saveCategory, saveTag } from "@/lib/actions/taxonomy";
 import type { CategoryWithCount, TagWithCount } from "@/lib/db/types";
+import { useTranslations } from "@/lib/i18n/client";
 
 const ACCENTS = ["#7E8EFF", "#5FD3E8", "#A98BFF", "#E88BA0", "#6FCF97", "#E2B06A", "#8A8F98"];
 
@@ -17,6 +18,7 @@ export function TaxonomyManager({
   categories: CategoryWithCount[];
   tags: TagWithCount[];
 }) {
+  const t = useTranslations();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(
@@ -55,29 +57,26 @@ export function TaxonomyManager({
   return (
     <div>
       <div>
-        <p className="label">Library</p>
-        <h1 className="mt-2.5 text-[24px] font-semibold tracking-tight text-fg">
-          Fields &amp; tags
+        <h1 className="admin-title">
+          {t("Fields & tags")}
         </h1>
         <p className="mt-1.5 max-w-[62ch] text-[12.5px] leading-relaxed text-muted">
-          Fields are the eight top-level areas of the site. Tags are free-form and
-          can be created straight from the article editor — this page is for
-          renaming and pruning.
+          {t("Manage the fields used to group articles and the tags used to find them.")}
         </p>
       </div>
 
       {message && (
         <div className="mt-4">
-          <InlineNotice tone={message.tone}>{message.text}</InlineNotice>
+          <InlineNotice tone={message.tone}>{t(message.text)}</InlineNotice>
         </div>
       )}
 
-      <div className="mt-7 grid gap-8 lg:grid-cols-2">
+      <div className="mt-7 grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 [&>section]:min-w-0 [&>section]:rounded-lg [&>section]:border [&>section]:border-line/10 [&>section]:bg-card [&>section]:p-3 sm:[&>section]:p-4">
         {/* Categories */}
         <section>
           <div className="flex items-center justify-between border-b border-line/[0.08] pb-2.5">
             <h2 className="text-[13px] font-medium text-fg">
-              Fields <span className="text-faint">({categories.length})</span>
+              {t("Fields")} <span className="text-faint">({categories.length})</span>
             </h2>
             {pending && <Loader2 className="h-3 w-3 animate-spin text-faint" />}
           </div>
@@ -89,8 +88,8 @@ export function TaxonomyManager({
                   key={color}
                   type="button"
                   onClick={() => setForm((prev) => ({ ...prev, accent: color }))}
-                  aria-label={`Use ${color}`}
-                  className="h-4 w-4 rounded-full border transition-transform"
+                  aria-label={t("Use {color}", { color })}
+                  className="h-7 w-7 rounded-full border transition-transform"
                   style={{
                     backgroundColor: color,
                     borderColor: form.accent === color ? "rgb(var(--fg))" : "transparent",
@@ -102,7 +101,7 @@ export function TaxonomyManager({
             <input
               value={form.name}
               onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-              placeholder="Field name"
+              placeholder={t("Field name")}
               className="field mt-3 h-8 text-[12px]"
             />
             <input
@@ -110,10 +109,10 @@ export function TaxonomyManager({
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, description: event.target.value }))
               }
-              placeholder="One-line description shown on the home page"
+              placeholder={t("One-line description shown on the home page")}
               className="field mt-2 h-8 text-[12px]"
             />
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={submitCategory}
@@ -121,7 +120,7 @@ export function TaxonomyManager({
                 className="btn btn-primary h-7 text-[10.5px] disabled:opacity-40"
               >
                 <Plus className="h-3 w-3" />
-                {editing ? "Update field" : "Add field"}
+                {editing ? t("Update field") : t("Add field")}
               </button>
               {editing && (
                 <button
@@ -132,7 +131,7 @@ export function TaxonomyManager({
                   }}
                   className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint hover:text-fg"
                 >
-                  Cancel edit
+                  {t("Cancel edit")}
                 </button>
               )}
             </div>
@@ -142,7 +141,7 @@ export function TaxonomyManager({
             {categories.map((category) => (
               <li
                 key={category.id}
-                className="flex items-center justify-between gap-3 border-b border-line/[0.06] py-2.5"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line/[0.06] py-2.5"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
@@ -150,10 +149,9 @@ export function TaxonomyManager({
                     style={{ backgroundColor: category.accent || "#8A8F98" }}
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-[12.5px] text-fg">{category.name}</p>
+                    <p className="break-words text-sm text-fg">{category.name}</p>
                     <p className="truncate font-mono text-[9px] text-faint">
-                      /blog?category={category.slug} · {category.postCount} article
-                      {category.postCount === 1 ? "" : "s"}
+                      /blog?category={category.slug} · {t.count(category.postCount, "article")}
                     </p>
                   </div>
                 </div>
@@ -170,7 +168,7 @@ export function TaxonomyManager({
                     }}
                     className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted hover:text-fg"
                   >
-                    Edit
+                    {t("Edit")}
                   </button>
                   <DangerButton
                     action={async () => {
@@ -178,8 +176,8 @@ export function TaxonomyManager({
                       if (result.ok) router.refresh();
                       return result;
                     }}
-                    label="Del"
-                    confirmLabel="Sure?"
+                    label={t("Del")}
+                    confirmLabel={t("Sure?")}
                     icon={false}
                   />
                 </div>
@@ -192,7 +190,7 @@ export function TaxonomyManager({
         <section>
           <div className="flex items-center justify-between border-b border-line/[0.08] pb-2.5">
             <h2 className="text-[13px] font-medium text-fg">
-              Tags <span className="text-faint">({tags.length})</span>
+              {t("Tags")} <span className="text-faint">({tags.length})</span>
             </h2>
           </div>
 
@@ -204,8 +202,8 @@ export function TaxonomyManager({
                   ? setEditingTag({ ...editingTag, name: event.target.value })
                   : setTagName(event.target.value)
               }
-              placeholder="New tag name"
-              className="field h-8 flex-1 text-[12px]"
+              placeholder={t("New tag name")}
+              className="field h-8 min-w-0 flex-1 text-xs"
             />
             <button
               type="button"
@@ -228,7 +226,7 @@ export function TaxonomyManager({
               }
               className="btn btn-ghost h-8 text-[10.5px]"
             >
-              {editingTag ? "Update" : "Add"}
+              {editingTag ? t("Update") : t("Add")}
             </button>
             {editingTag && (
               <button
@@ -236,7 +234,7 @@ export function TaxonomyManager({
                 onClick={() => setEditingTag(null)}
                 className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint"
               >
-                Cancel
+                {t("Cancel")}
               </button>
             )}
           </div>
@@ -245,9 +243,9 @@ export function TaxonomyManager({
             {tags.map((tag) => (
               <li
                 key={tag.id}
-                className="flex items-center justify-between gap-3 border-b border-line/[0.06] py-2"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line/[0.06] py-2"
               >
-                <span className="min-w-0 truncate text-[12.5px] text-fg/90">
+                <span className="min-w-0 break-words text-sm text-fg/90">
                   #{tag.name}
                   <span className="ml-2 font-mono text-[9px] text-faint">
                     {tag.postCount}
@@ -259,7 +257,7 @@ export function TaxonomyManager({
                     onClick={() => setEditingTag(tag)}
                     className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted hover:text-fg"
                   >
-                    Rename
+                    {t("Rename")}
                   </button>
                   <DangerButton
                     action={async () => {
@@ -267,8 +265,8 @@ export function TaxonomyManager({
                       if (result.ok) router.refresh();
                       return result;
                     }}
-                    label="Del"
-                    confirmLabel="Sure?"
+                    label={t("Del")}
+                    confirmLabel={t("Sure?")}
                     icon={false}
                   />
                 </div>

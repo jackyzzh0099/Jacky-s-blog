@@ -1,23 +1,21 @@
 {
-  "name": "jacky-blog",
-  "version": "1.0.0",
+  "name": "field-notes-blog",
+  "version": "3.0.0",
   "private": true,
-  "description": "Jacky's Blog — a personal technical blog and digital knowledge space.",
+  "description": "Bilingual Markdown blog for Cloudflare Workers, D1 and KV",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "db:init": "tsx scripts/init-db.ts",
-    "db:seed": "tsx scripts/seed.ts",
-    "db:reset": "tsx scripts/reset-db.ts",
-    "typecheck": "tsc --noEmit",
-    "db:setup": "tsx scripts/init-db.ts && tsx scripts/seed.ts",
-    "start:deploy": "NODE_OPTIONS=--experimental-sqlite node --experimental-sqlite node_modules/next/dist/bin/next start -H 0.0.0.0"
+    "build:cloudflare": "node scripts/build-cloudflare.mjs",
+    "preview": "wrangler dev --ip 127.0.0.1",
+    "deploy": "node scripts/deploy.mjs",
+    "db:migrate": "wrangler d1 migrations apply DB",
+    "db:owner": "node scripts/create-owner.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "clsx": "^2.1.1",
     "github-slugger": "^2.0.0",
-    "gray-matter": "^4.0.3",
     "katex": "^0.16.22",
     "lucide-react": "^0.475.0",
     "mermaid": "^11.6.0",
@@ -37,21 +35,26 @@
     "remark-rehype": "^11.1.2",
     "shiki": "^3.4.0",
     "tailwind-merge": "^3.0.2",
+    "tsx": "^4.23.15",
     "unified": "^11.0.5",
-    "zod": "^3.24.2",
-    "tsx": "^4.23.15"
+    "yaml": "^2.8.2",
+    "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@types/node": "^22.13.4",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.5.3",
     "puppeteer-core": "^23.11.1",
+    "rclone.js": "^0.6.6",
     "tailwindcss": "3.4.19",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "wrangler": "^4.172.1"
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.12"
   }
 }

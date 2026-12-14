@@ -41,13 +41,13 @@ export async function saveCategory(
   const slug = slugify(data.name);
   if (!slug) return { ok: false, error: "That name cannot be turned into a slug." };
 
-  const clash = one<{ id: string }>(`SELECT id FROM categories WHERE slug = ?`, [slug]);
+  const clash = await one<{ id: string }>(`SELECT id FROM categories WHERE slug = ?`, [slug]);
   if (clash && clash.id !== data.id) {
     return { ok: false, error: "Another category already uses that name." };
   }
 
   if (data.id) {
-    run(
+    await run(
       `UPDATE categories SET slug = ?, name = ?, description = ?, accent = ?, sort_order = ? WHERE id = ?`,
       [
         slug,
@@ -63,7 +63,7 @@ export async function saveCategory(
   }
 
   const id = crypto.randomUUID();
-  run(
+  await run(
     `INSERT INTO categories (id, slug, name, description, accent, sort_order)
      VALUES (?, ?, ?, ?, ?, ?)`,
     [id, slug, data.name, data.description ?? "", data.accent ?? "#8A8F98", data.sortOrder ?? 50],
@@ -76,7 +76,7 @@ export async function deleteCategory(
   id: string,
 ): Promise<{ ok: boolean; error?: string }> {
   await assertUser();
-  const usage = one<{ n: number }>(
+  const usage = await one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM posts WHERE category_id = ?`,
     [id],
   );
@@ -86,7 +86,7 @@ export async function deleteCategory(
       error: `${usage?.n} article(s) still use this field. Reassign them first.`,
     };
   }
-  run(`DELETE FROM categories WHERE id = ?`, [id]);
+  await run(`DELETE FROM categories WHERE id = ?`, [id]);
   revalidateTaxonomy();
   return { ok: true };
 }
@@ -108,26 +108,26 @@ export async function saveTag(
   const slug = slugify(data.name);
   if (!slug) return { ok: false, error: "That name cannot be turned into a slug." };
 
-  const clash = one<{ id: string }>(`SELECT id FROM tags WHERE slug = ?`, [slug]);
+  const clash = await one<{ id: string }>(`SELECT id FROM tags WHERE slug = ?`, [slug]);
   if (clash && clash.id !== data.id) {
     return { ok: false, error: "That tag already exists." };
   }
 
   if (data.id) {
-    run(`UPDATE tags SET name = ?, slug = ? WHERE id = ?`, [data.name, slug, data.id]);
+    await run(`UPDATE tags SET name = ?, slug = ? WHERE id = ?`, [data.name, slug, data.id]);
     revalidateTaxonomy();
     return { ok: true, id: data.id };
   }
 
   const id = crypto.randomUUID();
-  run(`INSERT INTO tags (id, slug, name) VALUES (?, ?, ?)`, [id, slug, data.name]);
+  await run(`INSERT INTO tags (id, slug, name) VALUES (?, ?, ?)`, [id, slug, data.name]);
   revalidateTaxonomy();
   return { ok: true, id };
 }
 
 export async function deleteTag(id: string): Promise<{ ok: boolean; error?: string }> {
   await assertUser();
-  run(`DELETE FROM tags WHERE id = ?`, [id]);
+  await run(`DELETE FROM tags WHERE id = ?`, [id]);
   revalidateTaxonomy();
   return { ok: true };
 }

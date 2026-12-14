@@ -2,8 +2,9 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { getTranslations } from "@/lib/i18n/server";
 
-export function Pagination({
+export async function Pagination({
   page,
   totalPages,
   params,
@@ -14,6 +15,7 @@ export function Pagination({
   params: Record<string, string | undefined>;
   basePath: string;
 }) {
+  const t = await getTranslations();
   if (totalPages <= 1) return null;
 
   const build = (target: number) => {
@@ -35,8 +37,8 @@ export function Pagination({
 
   return (
     <nav
-      aria-label="Pagination"
-      className="mt-16 flex items-center justify-between border-t border-line/[0.09] pt-6"
+      aria-label={t("Pagination")}
+      className="mt-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-line/[0.09] pt-5 sm:mt-14 [&>a:last-child]:justify-self-end [&>span:last-child]:justify-self-end"
     >
       {page > 1 ? (
         <Link
@@ -44,16 +46,17 @@ export function Pagination({
           className="group inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted transition-colors hover:text-fg"
         >
           <ArrowLeft className="h-3 w-3 transition-transform group-hover:-translate-x-0.5" />
-          Newer
+          {t("Newer")}
         </Link>
       ) : (
         <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-faint/50">
           <ArrowLeft className="h-3 w-3" />
-          Newer
+          {t("Newer")}
         </span>
       )}
 
-      <div className="flex items-center gap-1">
+      <span className="font-mono text-xs tabular-nums text-muted sm:hidden">{page} / {totalPages}</span>
+      <div className="hidden items-center gap-1 sm:flex">
         {pages.map((p, index) => {
           const previous = pages[index - 1];
           const gap = previous && p - previous > 1;
@@ -72,7 +75,7 @@ export function Pagination({
                     : "text-muted hover:bg-line/5 hover:text-fg",
                 )}
               >
-                {String(p).padStart(2, "0")}
+                {p}
               </Link>
             </span>
           );
@@ -84,12 +87,12 @@ export function Pagination({
           href={build(page + 1)}
           className="group inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted transition-colors hover:text-fg"
         >
-          Older
+          {t("Older")}
           <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
         </Link>
       ) : (
         <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-faint/50">
-          Older
+          {t("Older")}
           <ArrowRight className="h-3 w-3" />
         </span>
       )}

@@ -5,6 +5,8 @@ node_modules/
 .next/
 .next-*/
 prebuilt/
+.open-next/
+.wrangler/
 out/
 build/
 *.pack
@@ -27,7 +29,10 @@ yarn-error.log*
 # Environment — never commit secrets
 .env
 .env*.local
-.vercel
+.dev.vars*
+!.dev.vars.example
+.workbuddy/
+.wbapp_*.genie
 
 # Runtime state: SQLite database, WAL files and uploaded media
 storage/*.db
@@ -39,3 +44,12 @@ storage/uploads/*
 # Backups
 storage/backups/
 *.tgz
+
+.env.*
+*.db*
+*.sqlite*
+*.key
+password*.txt
+storage/
+content/seed/
+public/covers/

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { listMediaForPicker, uploadMedia } from "@/lib/actions/media";
 import type { MediaItem } from "@/lib/db/types";
 import { formatBytes, cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function MediaPicker({
   open,
@@ -18,6 +19,7 @@ export function MediaPicker({
   onSelect: (item: MediaItem) => void;
   title?: string;
 }) {
+  const t = useTranslations();
   const [items, setItems] = useState<MediaItem[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -71,17 +73,17 @@ export function MediaPicker({
       className="fixed inset-0 z-[85] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-label={t(title)}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[82vh] w-full max-w-[860px] flex-col overflow-hidden rounded-md border border-line/12 bg-card shadow-float">
+      <div className="flex max-h-[min(50rem,90dvh)] w-full max-w-[860px] flex-col overflow-hidden rounded-md border border-line/12 bg-card shadow-float">
         <div className="flex items-center justify-between border-b border-line/[0.08] px-4 py-3">
           <div className="flex items-baseline gap-3">
-            <h2 className="text-[13.5px] font-medium text-fg">{title}</h2>
+            <h2 className="text-[13.5px] font-medium text-fg">{t(title)}</h2>
             <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-              {items.length} files
+              {t.count(items.length, "file")}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -95,13 +97,13 @@ export function MediaPicker({
               ) : (
                 <Upload className="h-3 w-3" />
               )}
-              Upload
+              {t("Upload")}
             </button>
             <button
               type="button"
               onClick={onClose}
               className="flex h-7 w-7 items-center justify-center rounded-[3px] text-faint hover:text-fg"
-              aria-label="Close"
+              aria-label={t("Close")}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -123,7 +125,7 @@ export function MediaPicker({
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter by name…"
+              placeholder={t("Filter by name…")}
               className="h-7 w-full bg-transparent pl-6 text-[12px] text-fg outline-none placeholder:text-faint"
             />
           </label>
@@ -131,7 +133,7 @@ export function MediaPicker({
 
         {error && (
           <p className="border-b border-line/[0.06] bg-[#E88BA0]/[0.06] px-4 py-2 font-mono text-[9.5px] text-[#E88BA0]">
-            {error}
+            {t(error)}
           </p>
         )}
 
@@ -142,13 +144,13 @@ export function MediaPicker({
             </div>
           ) : filtered.length === 0 ? (
             <div className="flex h-40 flex-col items-center justify-center gap-2 text-center">
-              <p className="text-[12.5px] text-fg">Nothing here yet</p>
+              <p className="text-[12.5px] text-fg">{t("Nothing here yet")}</p>
               <p className="text-[11px] text-muted">
-                Upload a PNG, JPEG, WEBP, GIF or SVG to get started.
+                {t("Upload a PNG, JPEG, WEBP, GIF or SVG to get started.")}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+            <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-5">
               {filtered.map((item) => (
                 <button
                   key={item.id}

@@ -1,6 +1,9 @@
-import { absoluteUrl } from "@/lib/utils";
+import { getAbsoluteUrl } from "@/lib/absolute-url";
 
-export function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const absoluteUrl = await getAbsoluteUrl();
   const body = `User-agent: *
 Allow: /
 Disallow: /admin

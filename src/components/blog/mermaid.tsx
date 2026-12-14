@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 
 type Theme = "dark" | "light";
 
 /** Renders a Mermaid diagram client-side, following the current theme. */
 export function Mermaid({ code }: { code: string }) {
+  const t = useTranslations();
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>("dark");
@@ -76,7 +78,7 @@ export function Mermaid({ code }: { code: string }) {
     return (
       <figure className="mermaid-figure">
         <div className="text-center">
-          <p className="mermaid-pending">Diagram failed to render</p>
+          <p className="mermaid-pending">{t("Diagram failed to render")}</p>
           <pre className="mt-3 max-w-full overflow-x-auto text-left font-mono text-[11px] leading-relaxed text-faint">
             {code}
           </pre>
@@ -85,12 +87,6 @@ export function Mermaid({ code }: { code: string }) {
     );
   }
 
-  return (
-    <figure
-      className="mermaid-figure"
-      dangerouslySetInnerHTML={
-        svg ? { __html: svg } : { __html: '<span class="mermaid-pending">Rendering diagram…</span>' }
-      }
-    />
-  );
+  if (!svg) return <figure className="mermaid-figure"><span className="mermaid-pending">{t("Rendering diagram…")}</span></figure>;
+  return <figure className="mermaid-figure" dangerouslySetInnerHTML={{ __html: svg }} />;
 }

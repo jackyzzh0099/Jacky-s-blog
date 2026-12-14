@@ -48,7 +48,7 @@ export function Reveal({
     {
       ref,
       className: cn("reveal", className),
-      style: delay ? { transitionDelay: `${delay}ms` } : undefined,
+      style: delay ? { animationDelay: `${delay}ms` } : undefined,
     },
     children,
   );

@@ -12,65 +12,62 @@ import {
   getSiteStats,
   listCategoriesWithCounts,
   listFeaturedPosts,
-  listPosts,
   listProjects,
   listRecentActivity,
 } from "@/lib/db/queries";
 import { getSiteSettings } from "@/lib/site";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-const DOSSIER = [
-  { label: "Role", value: "Systems engineer" },
-  { label: "Focus", value: "Kernels · distributed state · firmware" },
-  { label: "Location", value: "Shenzhen, CN" },
-  { label: "Currently", value: "Writing a small LSM store" },
-];
+export default async function HomePage() {
+  const t = await getTranslations();
+  const [stats, featured, categories, projectList, activity, site] = await Promise.all([
+    getSiteStats(),
+    listFeaturedPosts(4),
+    listCategoriesWithCounts(),
+    listProjects(),
+    listRecentActivity(6),
+    getSiteSettings(),
+  ]);
 
-export default function HomePage() {
-  const stats = getSiteStats();
-  const featured = listFeaturedPosts(3);
-  const latest = featured.length >= 3 ? featured : listPosts({ perPage: 3 }).items;
-  const categories = listCategoriesWithCounts();
-  const projects = listProjects().slice(0, 2);
-  const activity = listRecentActivity(6);
-  const site = getSiteSettings();
+  const projects = projectList.filter(project => project.status !== "archived").slice(0, 2);
 
-  const [lead, ...rest] = latest;
+  const [lead, ...rest] = featured;
+  const dossier = [
+    { label: "Author", value: site.author },
+    { label: "Role", value: site.role },
+    { label: "Location", value: site.location },
+  ];
 
   return (
-    <>
+    <div className="home-page">
       <Hero
         articles={stats.posts}
         projects={stats.projects}
-        fields={stats.categories}
+        categories={categories}
         lastUpdated={stats.lastUpdated}
-        topics={[
-          ...categories.map((c) => c.name),
-          "Field notes",
-          "Reading list",
-          "Experiments",
-        ]}
+        tagline={site.tagline}
+        description={site.description}
       />
 
       {/* ── Featured writing ─────────────────────────────────────────────── */}
-      <section className="container-page pt-20 md:pt-24">
+      <section className="container-page content-section">
         <Reveal>
           <SectionHeading
-            index="01 / WRITING"
-            title="Selected articles"
-            description="Long-form notes on systems, security and machine learning — each one written after building or measuring the thing it describes."
-            action={{ href: "/blog", label: "All writing" }}
+            title={t("Selected articles")}
+            description={t("Highlights from the archive.")}
+            action={{ href: "/blog", label: t("All writing") }}
           />
         </Reveal>
 
         {lead && (
-          <div className="mt-10">
-            <Reveal>
+          <div className={rest.length > 0 ? "feature-layout mt-9" : "mt-9 max-w-4xl"}>
+            <Reveal className="min-w-0">
               <PostCard post={lead} variant="lead" />
             </Reveal>
             {rest.length > 0 && (
-              <div className="mt-14 grid gap-10 border-t border-line/[0.07] pt-10 sm:grid-cols-2">
+              <div className="writing-notes min-w-0">
                 {rest.map((post, index) => (
                   <Reveal key={post.id} delay={index * 80}>
                     <PostCard post={post} />
@@ -83,36 +80,34 @@ export default function HomePage() {
 
         {!lead && (
           <p className="mt-10 font-mono text-[11px] uppercase tracking-[0.12em] text-faint">
-            No published articles yet.
+            {t("No published articles yet.")}
           </p>
         )}
       </section>
 
       {/* ── Fields ───────────────────────────────────────────────────────── */}
-      <section className="container-page pt-24">
+      <section className="container-page content-section">
         <Reveal>
           <SectionHeading
-            index="02 / FIELDS"
-            title="What this site covers"
-            description="Eight working areas. Some are professional, some are adjacent obsessions — all of them are things I actually build with."
+            title={t("What this site covers")}
+            description={t("Browse the subjects covered in my notes and experiments.")}
           />
         </Reveal>
         <Reveal className="mt-9" delay={60}>
-          <CategoryGrid categories={categories} />
+          <div id="topics" className="scroll-mt-24"><CategoryGrid categories={categories} /></div>
         </Reveal>
       </section>
 
       {/* ── Projects ─────────────────────────────────────────────────────── */}
-      <section className="container-page pt-24">
+      <section className="container-page content-section">
         <Reveal>
           <SectionHeading
-            index="03 / WORK"
-            title="Selected projects"
-            description="Small, sharp tools built to answer a specific question. Source and notes are public where possible."
-            action={{ href: "/projects", label: "All projects" }}
+            title={t("Selected projects")}
+            description={t("Small, sharp tools built to answer a specific question. Source and notes are public where possible.")}
+            action={{ href: "/projects", label: t("All projects") }}
           />
         </Reveal>
-        <div className="mt-10 grid gap-10 sm:grid-cols-2">
+        <div className="project-gallery mt-8">
           {projects.map((project, index) => (
             <Reveal key={project.id} delay={index * 80}>
               <ProjectCard project={project} />
@@ -122,14 +117,13 @@ export default function HomePage() {
       </section>
 
       {/* ── Activity ─────────────────────────────────────────────────────── */}
-      <section className="container-page pt-24">
-        <div className="grid gap-10 md:grid-cols-12">
+      <section className="container-page content-section">
+        <div className="grid gap-6 md:grid-cols-12 lg:gap-10">
           <div className="md:col-span-4">
             <Reveal>
               <SectionHeading
-                index="04 / LOG"
-                title="Recent activity"
-                description="Pull requests, commits and the occasional 2 a.m. insight, in the order they happened."
+                title={t("Recent activity")}
+                description={t("New articles and project updates, newest first.")}
               />
             </Reveal>
           </div>
@@ -142,45 +136,40 @@ export default function HomePage() {
       </section>
 
       {/* ── About ────────────────────────────────────────────────────────── */}
-      <section className="container-page pt-24">
+      <section className="container-page content-section">
         <Reveal>
           <SectionHeading
-            index="05 / DOSSIER"
-            title="About"
-            action={{ href: "/about", label: "Full dossier" }}
+            title={t("About")}
+            action={{ href: "/about", label: t("Full dossier") }}
           />
         </Reveal>
 
         <div className="mt-9 grid gap-10 md:grid-cols-12 md:gap-14">
           <Reveal className="md:col-span-4" delay={60}>
             <dl className="space-y-4 border-l border-line/[0.1] pl-5">
-              {DOSSIER.map((row) => (
-                <div key={row.label}>
+              {dossier.map((row) => (
+                <div key={t(row.label)}>
                   <dt className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-faint">
-                    {row.label}
+                    {t(row.label)}
                   </dt>
-                  <dd className="mt-1 text-[13px] text-fg/90">{row.value}</dd>
+                  <dd className="mt-1 text-[13px] text-fg/90">{t(row.value)}</dd>
                 </div>
               ))}
             </dl>
           </Reveal>
 
           <Reveal className="md:col-span-8" delay={120}>
-            <p className="max-w-[54ch] text-[19px] leading-[1.55] tracking-tight text-fg md:text-[21px]">
-              I care about the gap between how software is described and how it
-              actually behaves on a machine — and I write to close it.
+            <p className="whitespace-pre-line text-balance max-w-[54ch] text-[19px] leading-[1.55] tracking-tight text-fg md:text-[21px]">
+              {site.name}
             </p>
-            <p className="mt-5 max-w-[58ch] text-[13.5px] leading-[1.8] text-muted">
-              This site is my working notebook: half archive, half public commit
-              log. {site.name} is built from scratch — a real CMS, real content,
-              and no page builder. If something here is wrong, I would rather be
-              corrected than quoted.
+            <p className="mt-5 text-balance max-w-[58ch] text-[13.5px] leading-[1.8] text-muted">
+              {t(site.description)}
             </p>
             <Link
               href="/about"
               className="group mt-7 inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-fg"
             >
-              <span className="link-line">Read the full dossier</span>
+              <span className="link-line">{t("Read the full dossier")}</span>
               <ArrowUpRight
                 className="h-3 w-3 transition-transform duration-300 group-hover:-translate-y-px group-hover:translate-x-px"
                 strokeWidth={1.8}
@@ -189,6 +178,6 @@ export default function HomePage() {
           </Reveal>
         </div>
       </section>
-    </>
+    </div>
   );
 }

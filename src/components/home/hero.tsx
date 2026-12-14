@@ -1,148 +1,72 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 
+import { FieldTicker } from "./field-ticker";
 import { Instrument } from "./instrument";
-import { Reveal } from "@/components/site/reveal";
+import { PointerGrid } from "@/components/site/pointer-grid";
 import { Eyebrow } from "@/components/site/section-heading";
-import { formatDateUpper } from "@/lib/utils";
+import type { CategoryWithCount } from "@/lib/db/types";
+import { getTranslations } from "@/lib/i18n/server";
 
-export function Hero({
+export async function Hero({
   articles,
   projects,
-  fields,
+  categories,
   lastUpdated,
-  topics,
+  tagline,
+  description,
 }: {
   articles: number;
   projects: number;
-  fields: number;
+  categories: CategoryWithCount[];
   lastUpdated: string | null;
-  topics: string[];
+  tagline: string;
+  description: string;
 }) {
+  const t = await getTranslations();
   const stats = [
-    { label: "Articles", value: String(articles).padStart(2, "0") },
-    { label: "Projects", value: String(projects).padStart(2, "0") },
-    { label: "Fields", value: String(fields).padStart(2, "0") },
-    {
-      label: "Last update",
-      value: lastUpdated ? formatDateUpper(lastUpdated) : "—",
-    },
+    { id: "articles", label: "Articles", value: articles },
+    { id: "projects", label: "Projects", value: projects },
+    { id: "fields", label: "Fields", value: categories.length },
   ];
+  const fields = categories.map(({ id, slug, name, postCount }) => ({ id, slug, label: name, value: postCount }));
 
   return (
-    <section className="relative overflow-hidden">
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-[680px] grid-backdrop opacity-80"
-        aria-hidden="true"
-      />
-      <div className="noise" aria-hidden="true" />
-
-      <div className="container-page relative">
-        <div className="grid items-center gap-14 pb-16 pt-14 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:gap-10 lg:pb-24">
-          <div>
-            <Reveal>
-              <Eyebrow>Personal technical archive — est. 2026</Eyebrow>
-            </Reveal>
-
-            <h1 className="mt-7 text-[clamp(2.55rem,6.4vw,4.35rem)] font-semibold leading-[0.97] tracking-[-0.045em] text-fg">
-              <Reveal as="span" className="block" delay={60}>
-                Exploring the
-              </Reveal>
-              <Reveal as="span" className="block" delay={120}>
-                <span className="relative inline-block">
-                  foundations
-                  <span
-                    aria-hidden="true"
-                    className="absolute -bottom-1 left-0 h-[2px] w-full origin-left bg-accent/70"
-                  />
-                </span>{" "}
-                of
-              </Reveal>
-              <Reveal as="span" className="block text-muted" delay={180}>
-                technology.
-              </Reveal>
-            </h1>
-
-            <Reveal delay={240}>
-              <p className="mt-7 max-w-[46ch] text-[14.5px] leading-[1.75] text-muted">
-                I&apos;m Jacky — a systems engineer writing about the layers
-                underneath the abstractions: operating systems, distributed
-                systems, security, embedded hardware, and the occasional detour
-                into film photography. Everything here is written to be re-read.
-              </p>
-            </Reveal>
-
-            <Reveal delay={300}>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Link href="/blog" className="btn btn-primary group">
-                  Explore the archive
-                  <ArrowRight
-                    className="h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5"
-                    strokeWidth={1.9}
-                  />
-                </Link>
-                <Link href="/projects" className="btn btn-ghost group">
-                  View projects
-                  <ArrowUpRight
-                    className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-px group-hover:translate-x-px"
-                    strokeWidth={1.9}
-                  />
-                </Link>
-              </div>
-            </Reveal>
-
-            <Reveal delay={360}>
-              <dl className="mt-12 grid grid-cols-2 gap-y-6 border-t border-line/[0.09] pt-6 sm:grid-cols-4 sm:gap-0">
-                {stats.map((stat, index) => (
-                  <div
-                    key={stat.label}
-                    className={
-                      index > 0
-                        ? "sm:border-l sm:border-line/[0.08] sm:pl-5"
-                        : "sm:pr-5"
-                    }
-                  >
-                    <dt className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-faint">
-                      {stat.label}
-                    </dt>
-                    <dd className="mt-1.5 text-[17px] font-medium tabular tracking-tight text-fg">
-                      {stat.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </Reveal>
+    <section className="home-hero relative isolate">
+      <div className="container-page home-hero-layout relative isolate">
+        <PointerGrid mobileContentSelector=".home-hero-copy > :not(.home-hero-actions), .home-hero-actions > a" />
+        <div className="home-hero-copy min-w-0" data-grid-dim>
+          <Eyebrow className="text-muted">{t("Personal technical archive")}</Eyebrow>
+          <h1 className="home-hero-title [overflow-wrap:anywhere] mt-6 font-semibold sm:mt-8">
+            {t(tagline)}
+          </h1>
+          <p className="home-hero-lede whitespace-pre-line mt-5 max-w-[49ch] text-pretty text-[clamp(0.9375rem,1.35vw,1.125rem)] leading-relaxed text-muted sm:mt-7">
+            {t(description)}
+          </p>
+          <div className="home-hero-actions mt-7 flex flex-wrap items-center gap-3 sm:mt-9">
+            <Link href="/blog" className="btn btn-primary group min-h-11">
+              {t("Read articles")}
+              <ArrowRight className="h-4 w-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
+            </Link>
+            <Link href="/projects" className="btn btn-ghost group min-h-11">
+              {t("View projects")}
+              <ArrowUpRight className="h-4 w-4 motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5" />
+            </Link>
           </div>
-
-          <Reveal delay={200} className="hidden lg:block">
-            <Instrument
-              articleCount={articles}
-              projectCount={projects}
-              lastUpdated={
-                lastUpdated ? formatDateUpper(lastUpdated) : "2026"
-              }
-            />
-          </Reveal>
+          <dl className="home-hero-stats mt-8 grid max-w-[28rem] grid-cols-3 gap-3 border-t border-line/[0.12] py-3.5 sm:mt-10 sm:py-4">
+            {stats.map((stat) => (
+              <div key={t(stat.label)}>
+                <dt className="label tracking-[0.13em]">{t(stat.label)}</dt>
+                <dd className="mt-1 font-mono text-lg font-medium tabular-nums tracking-tight sm:text-2xl">
+                  {String(stat.value).padStart(2, "0")}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
+        <Instrument articles={articles} projects={projects} lastUpdated={lastUpdated} fields={fields} />
       </div>
-
-      <div className="relative overflow-hidden border-y border-line/[0.07] py-3">
-        <div className="flex w-max animate-marquee gap-7 pr-7 will-change-transform">
-          {[...topics, ...topics].map((topic, index) => (
-            <span
-              key={`${topic}-${index}`}
-              className="flex items-center gap-7 font-mono text-[10px] uppercase tracking-[0.2em] text-faint"
-            >
-              {topic}
-              <span className="text-accent/60" aria-hidden="true">
-                /
-              </span>
-            </span>
-          ))}
-        </div>
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-24 bg-gradient-to-r from-bg to-transparent" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-bg to-transparent" />
-      </div>
+      <FieldTicker entries={[...stats, ...fields]} />
     </section>
   );
 }

@@ -3,77 +3,49 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/admin/login-form";
+import { InstrumentDial } from "@/components/home/instrument";
 import { Mark } from "@/components/site/mark";
+import { PointerGrid } from "@/components/site/pointer-grid";
+import { LanguageToggle } from "@/components/site/language-toggle";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { getSessionUser } from "@/lib/auth";
-import { getSiteStats } from "@/lib/db/queries";
 import { getSiteSettings } from "@/lib/site";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-
-export const metadata: Metadata = {
-  title: "Sign in",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return {
+    title: t("Sign in"),
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function LoginPage() {
-  const user = await getSessionUser();
-  if (user) redirect("/admin");
-
-  const site = getSiteSettings();
-  let stats = { posts: 0, drafts: 0, projects: 0, categories: 0, tags: 0 };
-  try {
-    stats = getSiteStats();
-  } catch {
-    /* database may not be initialised yet */
-  }
+  if (await getSessionUser()) redirect("/admin");
+  const site = await getSiteSettings();
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-line/[0.07] p-10 lg:flex">
-        <div className="pointer-events-none absolute inset-0 grid-backdrop opacity-60" />
-        <div className="noise" aria-hidden="true" />
-
-        <Link href="/" className="relative flex items-center gap-2.5">
-          <Mark className="text-fg" />
-          <span className="text-[15px] font-semibold tracking-tight text-fg">
-            {site.name}
-          </span>
+    <main id="main" className="site-ambient relative isolate flex min-h-dvh flex-col overflow-hidden">
+      <header className="container-page editorial-heading flex h-[var(--header-h)] items-center justify-between gap-4">
+        <PointerGrid />
+        <Link href="/" className="flex min-w-0 items-center gap-2.5" data-grid-dim>
+          <Mark className="shrink-0" />
+          <span className="truncate font-semibold tracking-tight">{site.name}</span>
         </Link>
-
-        <div className="relative max-w-[42ch]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-faint">
-            Content workspace / restricted
-          </p>
-          <p className="mt-5 text-[26px] leading-[1.35] tracking-[-0.02em] text-fg">
-            A writing environment, not a page builder. Markdown in, sanitised
-            HTML out, with the database as the only source of truth.
-          </p>
-          <dl className="mt-8 grid grid-cols-3 gap-4 border-t border-line/[0.09] pt-5">
-            {[
-              { k: "Articles", v: stats.posts },
-              { k: "Drafts", v: stats.drafts },
-              { k: "Projects", v: stats.projects },
-            ].map((item) => (
-              <div key={item.k}>
-                <dt className="font-mono text-[9px] uppercase tracking-[0.16em] text-faint">
-                  {item.k}
-                </dt>
-                <dd className="mt-1.5 text-[18px] tabular text-fg">
-                  {String(item.v).padStart(2, "0")}
-                </dd>
-              </div>
-            ))}
-          </dl>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <ThemeToggle />
+          <LanguageToggle />
         </div>
-
-        <p className="relative font-mono text-[9.5px] uppercase tracking-[0.16em] text-faint">
-          v{site.version} · SQLite · local-first
-        </p>
+      </header>
+      <div className="container-page relative grid flex-1 items-center gap-10 py-8 sm:py-14 lg:grid-cols-2">
+        <div className="mx-auto hidden w-full max-w-[480px] lg:block">
+          <InstrumentDial />
+        </div>
+        <div className="mx-auto w-full min-w-0 login-panel max-w-[27rem] rounded-xl border border-line/[0.10] bg-card p-[clamp(1.125rem,4vw,2.75rem)]">
+          <LoginForm />
+        </div>
       </div>
-
-      <div className="flex items-center justify-center px-6 py-16">
-        <LoginForm />
-      </div>
-    </div>
+    </main>
   );
 }

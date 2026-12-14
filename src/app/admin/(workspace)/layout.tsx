@@ -1,13 +1,15 @@
+import { getTranslations } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/shell";
 import { getSiteSettings } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: { default: "Workspace", template: "%s — Workspace" },
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata() {
+  const t = await getTranslations();
+  const title = t("Workspace");
+  return { title: { default: title, template: "%s — " + title }, robots: { index: false, follow: false } };
+}
 
 export default async function AdminLayout({
   children,
@@ -15,7 +17,7 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
-  const site = getSiteSettings();
+  const site = await getSiteSettings();
 
   return (
     <AdminShell

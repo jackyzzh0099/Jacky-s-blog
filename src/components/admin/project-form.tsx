@@ -9,9 +9,9 @@ import { DangerButton, InlineNotice } from "./bits";
 import { MediaPicker } from "./media-picker";
 import { Mermaid } from "@/components/blog/mermaid";
 import { deleteProject, saveProject } from "@/lib/actions/projects";
-import { previewMarkdown } from "@/lib/actions/posts";
 import type { RenderedPart } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 export interface ProjectFormValues {
   id?: string;
@@ -32,6 +32,7 @@ export interface ProjectFormValues {
 const STATUSES: ProjectFormValues["status"][] = ["active", "beta", "wip", "archived"];
 
 export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) {
+  const t = useTranslations();
   const router = useRouter();
   const [form, setForm] = useState<ProjectFormValues>(
     initial ?? {
@@ -64,8 +65,13 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
     if (tab !== "preview") return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      const result = await previewMarkdown(form.content);
-      if (!cancelled) setPreview(result.ok && result.parts ? result.parts : null);
+      try {
+        const { renderMarkdown } = await import("@/lib/markdown");
+        const doc = await renderMarkdown(form.content);
+        if (!cancelled) setPreview(doc.parts);
+      } catch {
+        if (!cancelled) setPreview(null);
+      }
     }, 450);
     return () => {
       cancelled = true;
@@ -113,10 +119,10 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
             href="/admin/projects"
             className="font-mono text-[9px] uppercase tracking-[0.14em] text-faint hover:text-fg"
           >
-            ← Projects
+            {t("← Projects")}
           </Link>
           <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
-            {form.id ? "Edit" : "New"}
+            {form.id ? t("Edit") : t("New")}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -126,7 +132,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
               target="_blank"
               className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-line/12 px-2 font-mono text-[9px] uppercase tracking-[0.12em] text-muted hover:text-fg"
             >
-              View
+              {t("View")}
             </Link>
           )}
           <button
@@ -136,7 +142,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
             className="inline-flex h-7 items-center gap-1.5 rounded-[3px] bg-fg px-2.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bg transition-colors hover:bg-accent hover:text-white disabled:opacity-50"
           >
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-            Save project
+            {t("Save project")}
           </button>
         </div>
       </div>
@@ -144,12 +150,12 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
       <input
         value={form.title}
         onChange={(event) => set("title", event.target.value)}
-        placeholder="Project name"
+        placeholder={t("Project name")}
         className="mt-6 w-full bg-transparent text-[clamp(1.6rem,3vw,2.2rem)] font-semibold tracking-[-0.03em] text-fg outline-none placeholder:text-faint/50"
       />
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 overflow-hidden rounded-sm border border-line/[0.09]">
+      <div className="mt-5 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+        <div className="editor-shell min-w-0 overflow-hidden rounded-lg border border-line/[0.09]">
           <div className="flex items-center justify-between border-b border-line/[0.07] px-2 py-1.5">
             <div className="flex">
               {(["write", "preview"] as const).map((item) => (
@@ -175,16 +181,20 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
             <textarea
               value={form.content}
               onChange={(event) => set("content", event.target.value)}
-              placeholder={"## Overview\n\nWhat it does, why it exists, what it taught you."}
-              className="md-editor min-h-[48vh]"
+              placeholder={t("## Overview What it does, why it exists, what it taught you.")}
+              className="md-editor min-h-[clamp(16rem,48svh,38rem)]"
             />
           ) : (
-            <div className="max-h-[70vh] min-h-[48vh] overflow-y-auto px-5 py-4">
+            <div className="max-h-[65svh] min-h-[clamp(16rem,48svh,38rem)] min-w-0 overflow-y-auto p-3.5 sm:p-5">
               {preview ? (
                 <div className="prose-jb text-[13.5px]">
                   {preview.map((part, index) =>
                     part.type === "html" ? (
-                      <div key={index} dangerouslySetInnerHTML={{ __html: part.html ?? "" }} />
+                      <div
+                        key={index}
+                        className="markdown-fragment"
+                        dangerouslySetInnerHTML={{ __html: part.html ?? "" }}
+                      />
                     ) : (
                       <Mermaid key={`m-${index}`} code={part.code ?? ""} />
                     ),
@@ -192,45 +202,45 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
                 </div>
               ) : (
                 <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
-                  Rendering…
+                  {t("Rendering…")}
                 </p>
               )}
             </div>
           )}
         </div>
 
-        <div className="self-start xl:sticky xl:top-20">
-          <div className="rounded-sm border border-line/[0.09] p-4">
-            <p className="label mb-4">Details</p>
+        <div className="min-w-0 self-start xl:sticky xl:top-20">
+          <div className="rounded-lg border border-line/[0.09] bg-card p-4">
+            <p className="label mb-4">{t("Details")}</p>
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Slug
+                {t("Slug")}
               </span>
               <input
                 value={form.slug}
                 onChange={(event) => set("slug", event.target.value)}
-                placeholder="auto from name"
+                placeholder={t("auto from name")}
                 className="field h-8 text-[11px]"
               />
             </label>
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Summary
+                {t("Summary")}
               </span>
               <textarea
                 value={form.summary}
                 onChange={(event) => set("summary", event.target.value)}
                 rows={3}
                 className="field resize-none text-[12px]"
-                placeholder="One sentence that survives being quoted."
+                placeholder={t("One sentence that survives being quoted.")}
               />
             </label>
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Stack (comma separated)
+                {t("Stack (comma separated)")}
               </span>
               <input
                 value={form.stack}
@@ -243,7 +253,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
             <div className="mb-3 grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                  Status
+                  {t("Status")}
                 </span>
                 <select
                   value={form.status}
@@ -261,7 +271,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
               </label>
               <label className="block">
                 <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                  Year
+                  {t("Year")}
                 </span>
                 <input
                   value={form.year}
@@ -273,7 +283,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Repository URL
+                {t("Repository URL")}
               </span>
               <input
                 value={form.repoUrl}
@@ -285,7 +295,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
 
             <label className="mb-3 block">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Demo URL
+                {t("Demo URL")}
               </span>
               <input
                 value={form.demoUrl}
@@ -297,7 +307,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
 
             <div className="mb-3">
               <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-                Cover
+                {t("Cover")}
               </span>
               <div className="flex items-center gap-2">
                 <div className="h-10 w-16 shrink-0 overflow-hidden rounded-[2px] border border-line/10 bg-elev">
@@ -308,7 +318,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
                 <input
                   value={form.cover}
                   onChange={(event) => set("cover", event.target.value)}
-                  placeholder="/covers/atlas.svg"
+                  placeholder="/images/cover.webp"
                   className="field h-8 min-w-0 flex-1 text-[11px]"
                 />
               </div>
@@ -318,14 +328,14 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
                 className="mt-2 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.1em] text-faint hover:text-fg"
               >
                 <ImagePlus className="h-3 w-3" />
-                Pick from library
+                {t("Pick from library")}
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2 border-t border-line/[0.07] pt-3">
               <label className="flex items-center justify-between">
                 <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                  Featured
+                  {t("Featured")}
                 </span>
                 <input
                   type="checkbox"
@@ -336,7 +346,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
               </label>
               <label className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
-                  Order
+                  {t("Order")}
                 </span>
                 <input
                   type="number"
@@ -349,7 +359,7 @@ export function ProjectForm({ initial }: { initial: ProjectFormValues | null }) 
           </div>
 
           <div className="mt-3 space-y-2">
-            {notice && <InlineNotice tone={notice.tone}>{notice.text}</InlineNotice>}
+            {notice && <InlineNotice tone={notice.tone}>{t(notice.text)}</InlineNotice>}
             {form.id && (
               <div className="border border-line/[0.09] px-3 py-2">
                 <DangerButton

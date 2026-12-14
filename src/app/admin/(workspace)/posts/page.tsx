@@ -7,9 +7,13 @@ import { Pagination } from "@/components/blog/pagination";
 import { deletePost } from "@/lib/actions/posts";
 import { listPostsForAdmin } from "@/lib/db/queries";
 import { formatDate } from "@/lib/utils";
+import { getTranslations } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Articles" };
+export async function generateMetadata() : Promise<Metadata> {
+  const t = await getTranslations();
+  return { title: t("Articles") };
+}
 
 const STATUSES = [
   { value: "all", label: "All" },
@@ -22,6 +26,7 @@ export default async function AdminPostsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const t = await getTranslations();
   const sp = await searchParams;
   const read = (key: string) => {
     const value = sp[key];
@@ -35,35 +40,33 @@ export default async function AdminPostsPage({
     : "all";
   const page = Math.max(1, Number(read("page") ?? 1) || 1);
 
-  const result = listPostsForAdmin({ q, status, page, perPage: 20 });
+  const result = await listPostsForAdmin({ q, status, page, perPage: 20 });
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="label">Content</p>
-          <h1 className="mt-2.5 text-[24px] font-semibold tracking-tight text-fg">
-            Articles
+          <h1 className="admin-title">
+            {t("Articles")}
           </h1>
-          <p className="mt-1.5 text-[12.5px] text-muted">
-            {result.total} article{result.total === 1 ? "" : "s"} · drafts are
-            excluded from every public surface
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            {t.count(result.total, "article")}
           </p>
         </div>
-        <Link href="/admin/posts/new" className="btn btn-primary h-8 text-[11.5px]">
+        <Link href="/admin/posts/new" className="btn btn-primary min-h-10">
           <Plus className="h-3.5 w-3.5" />
-          New article
+          {t("New article")}
         </Link>
       </div>
 
       <form className="mt-6 flex flex-wrap items-center gap-2" action="/admin/posts">
-        <label className="relative flex items-center">
+        <label className="relative flex w-full min-w-0 items-center sm:w-auto">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
           <input
             name="q"
             defaultValue={q}
-            placeholder="Search titles and content…"
-            className="h-8 w-[260px] rounded-[3px] border border-line/10 bg-transparent pl-8 pr-2 text-[12px] text-fg outline-none transition-colors placeholder:text-faint focus:border-accent/40"
+            placeholder={t("Search titles and content…")}
+            className="search-field h-11 w-full sm:w-[17rem] rounded-[3px] border border-line/10 bg-transparent pl-8 pr-2 text-[12px] text-fg outline-none transition-colors placeholder:text-faint focus:border-accent/40"
           />
         </label>
 
@@ -81,8 +84,8 @@ export default async function AdminPostsPage({
                 defaultChecked={status === item.value}
                 className="peer sr-only"
               />
-              <span className="block h-8 px-2.5 font-mono text-[9px] uppercase leading-8 tracking-[0.1em] text-faint transition-colors peer-checked:bg-line/[0.08] peer-checked:text-fg hover:text-fg">
-                {item.label}
+              <span className="block min-h-10 px-2.5 font-mono text-[9px] uppercase leading-10 tracking-[0.1em] text-faint transition-colors peer-checked:bg-line/[0.08] peer-checked:text-fg hover:text-fg">
+                {t(item.label)}
               </span>
             </label>
           ))}
@@ -90,35 +93,35 @@ export default async function AdminPostsPage({
 
         <button
           type="submit"
-          className="h-8 rounded-[3px] border border-line/12 px-2.5 font-mono text-[9px] uppercase tracking-[0.1em] text-muted transition-colors hover:text-fg"
+          className="h-10 rounded-md border border-line/12 px-2.5 font-mono text-[9px] uppercase tracking-[0.1em] text-muted transition-colors hover:text-fg"
         >
-          Apply
+          {t("Apply")}
         </button>
         {(q || status !== "all") && (
           <Link
             href="/admin/posts"
             className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint hover:text-fg"
           >
-            Reset
+            {t("Reset")}
           </Link>
         )}
       </form>
 
-      <div className="mt-5 overflow-hidden rounded-sm border border-line/[0.08]">
-        <table className="w-full table-fixed border-collapse text-left">
+      <div className="admin-table-wrap mt-5 rounded-lg border border-line/[0.08]">
+        <table className="admin-table admin-posts w-full table-fixed border-collapse text-left">
           <thead>
             <tr className="border-b border-line/[0.08] bg-elev/40">
-              <th className="label w-[46%] px-3 py-2.5 font-normal">Article</th>
-              <th className="label hidden w-[150px] px-3 py-2.5 font-normal md:table-cell">
-                Field
+              <th className="label px-3 py-2.5 font-normal">{t("Article")}</th>
+              <th className="label admin-field w-[7.5rem] px-3 py-2.5 font-normal">
+                {t("Field")}
               </th>
-              <th className="label hidden w-[96px] px-3 py-2.5 font-normal sm:table-cell">
-                Status
+              <th className="label admin-state w-[7.75rem] px-3 py-2.5 font-normal">
+                {t("Status")}
               </th>
-              <th className="label hidden w-[104px] px-3 py-2.5 font-normal lg:table-cell">
-                Updated
+              <th className="label admin-date w-[7.75rem] px-3 py-2.5 font-normal">
+                {t("Updated")}
               </th>
-              <th className="label w-[132px] px-3 py-2.5 text-right font-normal">Actions</th>
+              <th className="label admin-actions w-[12rem] px-3 py-2.5 text-right font-normal">{t("Actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -130,30 +133,31 @@ export default async function AdminPostsPage({
                 <td className="overflow-hidden px-3 py-3">
                   <Link
                     href={`/admin/posts/${post.id}`}
-                    className="block truncate text-[12.5px] text-fg transition-colors group-hover:text-accent"
+                    className="block break-words text-sm font-medium text-fg transition-colors group-hover:text-accent"
                   >
-                    {post.title || "Untitled"}
+                    {post.title || t("Untitled")}
                   </Link>
                   <span className="mt-0.5 block truncate font-mono text-[9px] text-faint">
                     /blog/{post.slug}
                   </span>
+                  <div className="admin-inline-state mt-1.5"><StatusPill status={post.status} /></div>
                 </td>
-                <td className="hidden truncate px-3 py-3 font-mono text-[9.5px] uppercase tracking-[0.1em] text-faint md:table-cell">
-                  {post.category?.name ?? "—"}
+                <td className="admin-field truncate px-3 py-3 font-mono text-[9.5px] uppercase tracking-[0.1em] text-faint">
+                  {post.category ? t(post.category.name) : "—"}
                 </td>
-                <td className="hidden px-3 py-3 sm:table-cell">
+                <td className="admin-state px-3 py-3">
                   <StatusPill status={post.status} />
                 </td>
-                <td className="hidden whitespace-nowrap px-3 py-3 font-mono text-[9.5px] uppercase tracking-[0.1em] text-faint lg:table-cell">
-                  {formatDate(post.updated_at)}
+                <td className="admin-date whitespace-nowrap px-3 py-3 font-mono text-[9.5px] uppercase tracking-[0.1em] text-faint">
+                  {formatDate(post.updated_at, t.language)}
                 </td>
-                <td className="px-3 py-3">
-                  <div className="flex items-center justify-end gap-2">
+                <td className="admin-actions px-3 py-3">
+                  <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                     <Link
                       href={`/admin/posts/${post.id}`}
                       className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted transition-colors hover:text-fg"
                     >
-                      Edit
+                      {t("Edit")}
                     </Link>
                     {post.status === "published" && (
                       <Link
@@ -161,13 +165,14 @@ export default async function AdminPostsPage({
                         target="_blank"
                         className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint transition-colors hover:text-fg"
                       >
-                        View
+                        {t("View")}
                       </Link>
                     )}
                     <DangerButton
                       action={deletePost.bind(null, post.id)}
-                      label="Del"
-                      confirmLabel="Sure?"
+                      successMessage="Article deleted."
+                      label={t("Delete")}
+                      confirmLabel={t("Confirm")}
                       icon={false}
                     />
                   </div>
@@ -178,13 +183,13 @@ export default async function AdminPostsPage({
               <tr>
                 <td colSpan={5} className="px-3 py-12 text-center">
                   <p className="text-[12.5px] text-muted">
-                    No articles match this filter.
+                    {t("No articles match this filter.")}
                   </p>
                   <Link
                     href="/admin/posts/new"
                     className="mt-2 inline-block font-mono text-[9px] uppercase tracking-[0.12em] text-accent"
                   >
-                    Write a new one
+                    {t("Write a new one")}
                   </Link>
                 </td>
               </tr>

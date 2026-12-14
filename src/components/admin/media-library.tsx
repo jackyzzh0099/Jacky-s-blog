@@ -16,8 +16,10 @@ import { InlineNotice } from "./bits";
 import { deleteMediaItem, updateMediaMeta, uploadMedia } from "@/lib/actions/media";
 import type { MediaItem } from "@/lib/db/types";
 import { cn, formatBytes } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 
 export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
+  const t = useTranslations();
   const [items, setItems] = useState<MediaItem[]>(initialItems);
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -72,26 +74,24 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="label">Library</p>
-          <h1 className="mt-2.5 text-[24px] font-semibold tracking-tight text-fg">
-            Media
+          <h1 className="admin-title">
+            {t("Media")}
           </h1>
-          <p className="mt-1.5 text-[12.5px] text-muted">
-            {items.length} files · {(totalBytes / 1024 / 1024).toFixed(1)} MB ·
-            served from the local storage adapter
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            {items.length} {t("files ·")} {(totalBytes / 1024 / 1024).toFixed(1)} {t("MB · served from the local storage adapter")}
           </p>
         </div>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="btn btn-primary h-8 text-[11.5px]"
+          className="btn btn-primary min-h-10"
         >
           {uploading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <Upload className="h-3.5 w-3.5" />
           )}
-          Upload files
+          {t("Upload files")}
         </button>
       </div>
 
@@ -127,18 +127,17 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
       >
         <Upload className="h-4 w-4 text-faint" />
         <p className="mt-3 text-[12.5px] text-fg">
-          Drop images here, or{" "}
+          {t("Drop images here, or")}{" "}
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
             className="text-accent underline underline-offset-2"
           >
-            browse
+            {t("browse")}
           </button>
         </p>
         <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-          PNG · JPEG · WEBP · GIF · SVG — up to 8 MB each · MIME is sniffed, SVG is
-          sanitised
+          {t("PNG · JPEG · WEBP · GIF · SVG — up to 8 MB each · MIME is sniffed, SVG is sanitised")}
         </p>
       </div>
 
@@ -152,38 +151,38 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
         </div>
       )}
 
-      <div className="mt-6 flex items-center justify-between gap-4">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <label className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-faint" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by name, alt text or folder…"
+            placeholder={t("Search by name, alt text or folder…")}
             className="h-8 w-[300px] rounded-[3px] border border-line/10 bg-transparent pl-8 pr-2 text-[12px] text-fg outline-none transition-colors placeholder:text-faint focus:border-accent/40"
           />
         </label>
         <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-faint">
-          {filtered.length} shown
+          {filtered.length} {t("shown")}
         </span>
       </div>
 
       {filtered.length === 0 ? (
         <div className="mt-6 rounded-sm border border-dashed border-line/15 py-16 text-center">
           <p className="text-[13px] text-fg">
-            {items.length === 0 ? "The library is empty" : "No files match that search"}
+            {items.length === 0 ? t("The library is empty") : t("No files match that search")}
           </p>
           <p className="mt-1.5 text-[11.5px] text-muted">
             {items.length === 0
-              ? "Upload your first image to use it in an article."
-              : "Try a shorter term."}
+              ? t("Upload your first image to use it in an article.")
+              : t("Try a shorter term.")}
           </p>
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="mt-5 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
           {filtered.map((item) => (
             <div
               key={item.id}
-              className="group overflow-hidden rounded-sm border border-line/[0.09] bg-card"
+              className="group min-w-0 overflow-hidden rounded-lg border border-line/[0.09] bg-card"
             >
               <div className="relative aspect-[4/3] overflow-hidden bg-elev">
                 <img
@@ -192,13 +191,14 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
-                <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1 bg-gradient-to-t from-black/70 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+              </div>
+                <div className="flex flex-wrap items-center justify-end gap-1 border-b border-line/[0.08] bg-elev px-1.5 py-1">
                   <button
                     type="button"
                     onClick={() => copy(item)}
-                    className="flex h-6 w-6 items-center justify-center rounded-[2px] bg-black/50 text-white/80 hover:text-white"
-                    aria-label="Copy URL"
-                    title="Copy URL"
+                    className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-line/10 hover:text-fg"
+                    aria-label={t("Copy URL")}
+                    title={t("Copy URL")}
                   >
                     {copied === item.id ? (
                       <Check className="h-3 w-3" />
@@ -212,9 +212,9 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
                       setEditing(item.id);
                       setDraft({ name: item.original_name, alt: item.alt });
                     }}
-                    className="flex h-6 w-6 items-center justify-center rounded-[2px] bg-black/50 text-white/80 hover:text-white"
-                    aria-label="Edit details"
-                    title="Edit details"
+                    className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-line/10 hover:text-fg"
+                    aria-label={t("Edit details")}
+                    title={t("Edit details")}
                   >
                     <Pencil className="h-3 w-3" />
                   </button>
@@ -231,14 +231,13 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
                       });
                     }}
                     disabled={busy}
-                    className="flex h-6 w-6 items-center justify-center rounded-[2px] bg-black/50 text-white/80 hover:text-[#E88BA0]"
-                    aria-label="Delete"
-                    title="Delete"
+                    className="flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-line/10 hover:text-[#E88BA0]"
+                    aria-label={t("Delete")}
+                    title={t("Delete")}
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
-              </div>
 
               <div className="px-2 py-2">
                 {editing === item.id ? (
@@ -249,16 +248,16 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
                         setDraft((prev) => ({ ...prev, name: event.target.value }))
                       }
                       className="field h-7 text-[11px]"
-                      aria-label="File name"
+                      aria-label={t("File name")}
                     />
                     <input
                       value={draft.alt}
                       onChange={(event) =>
                         setDraft((prev) => ({ ...prev, alt: event.target.value }))
                       }
-                      placeholder="Alt text"
+                      placeholder={t("Alt text")}
                       className="field h-7 text-[11px]"
-                      aria-label="Alt text"
+                      aria-label={t("Alt text")}
                     />
                     <div className="flex items-center gap-2">
                       <button
@@ -286,20 +285,20 @@ export function MediaLibrary({ initialItems }: { initialItems: MediaItem[] }) {
                         }
                         className="font-mono text-[9px] uppercase tracking-[0.1em] text-accent"
                       >
-                        Save
+                        {t("Save")}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditing(null)}
                         className="font-mono text-[9px] uppercase tracking-[0.1em] text-faint"
                       >
-                        Cancel
+                        {t("Cancel")}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <>
-                    <p className="truncate text-[11.5px] text-fg/90">
+                    <p className="break-words text-xs text-fg/90">
                       {item.original_name}
                     </p>
                     <p className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-[0.06em] text-faint">
