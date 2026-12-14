@@ -90,7 +90,8 @@ export function Toc({
       frame = 0;
       if (!rows.length) return;
       // Binary search also handles jumps that skip entire sections.
-      const line = parseFloat(getComputedStyle(headings[0]).scrollMarginTop) + 2;
+      const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const line = padding + parseFloat(getComputedStyle(headings[0]).scrollMarginTop) + 2;
       let lo = 0, hi = headings.length;
       while (lo < hi) {
         const mid = (lo + hi) >>> 1;
