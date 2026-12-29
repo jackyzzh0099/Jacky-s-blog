@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import type { Metadata } from "next";
 
 import { PostEditor } from "@/components/admin/post-editor";
@@ -12,6 +13,7 @@ export async function generateMetadata() : Promise<Metadata> {
 }
 
 export default async function NewPostPage() {
+  await requireUser();
   const categories = (await listCategories()).map((category) => ({
     id: category.id,
     name: category.name,

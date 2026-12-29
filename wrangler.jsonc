@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-08",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "ADMIN_ORIGIN": "https://blog.example.com" },
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "d1_databases": [
     {

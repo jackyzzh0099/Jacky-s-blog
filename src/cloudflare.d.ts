@@ -5,6 +5,8 @@ declare global {
     DB: D1Database;
     MEDIA: KVNamespace;
     SITE_URL?: string;
+    ADMIN_ORIGIN: string;
+    BLOG_AUTH_KEY?: string;
     MAX_UPLOAD_MB?: string;
   }
 }

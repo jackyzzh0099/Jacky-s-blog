@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -16,6 +17,7 @@ export async function generateMetadata() : Promise<Metadata> {
 }
 
 export default async function AdminProjectsPage() {
+  await requireUser();
   const t = await getTranslations();
   const projects = await listProjects();
 

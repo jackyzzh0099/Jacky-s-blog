@@ -1,25 +1,30 @@
 {
   "name": "field-notes-blog",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "description": "Bilingual Markdown blog for Cloudflare Workers, D1 and KV",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "build:cloudflare": "node scripts/build-cloudflare.mjs",
-    "preview": "wrangler dev --ip 127.0.0.1",
+    "preview": "wrangler dev --local --ip 127.0.0.1 --port 8787 --var ADMIN_ORIGIN:http://localhost:8787",
     "deploy": "node scripts/deploy.mjs",
     "db:migrate": "wrangler d1 migrations apply DB",
     "db:owner": "node scripts/create-owner.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:auth": "node tests/passkeys.mjs"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1",
     "clsx": "^2.1.1",
     "github-slugger": "^2.0.0",
     "katex": "^0.16.22",
     "lucide-react": "^0.475.0",
     "mermaid": "^11.6.0",
     "next": "15.5.29",
+    "otpauth": "9.6.0",
+    "qrcode.react": "4.2.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "rehype-autolink-headings": "^7.1.0",

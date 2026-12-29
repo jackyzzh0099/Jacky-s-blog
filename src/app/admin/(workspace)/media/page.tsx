@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import type { Metadata } from "next";
 
 import { MediaLibrary } from "@/components/admin/media-library";
@@ -11,5 +12,6 @@ export async function generateMetadata() : Promise<Metadata> {
 }
 
 export default async function AdminMediaPage() {
+  await requireUser();
   return <MediaLibrary initialItems={await listMedia()} />;
 }

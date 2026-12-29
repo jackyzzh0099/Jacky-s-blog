@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import type { Metadata } from "next";
 
 import { TaxonomyManager } from "@/components/admin/taxonomy-manager";
@@ -11,6 +12,7 @@ export async function generateMetadata() : Promise<Metadata> {
 }
 
 export default async function AdminTaxonomyPage() {
+  await requireUser();
   return (
     <TaxonomyManager
       categories={await listCategoriesWithCounts()}

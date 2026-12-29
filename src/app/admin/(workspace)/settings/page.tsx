@@ -1,7 +1,6 @@
 import { requireUser } from "@/lib/auth";
 import type { Metadata } from "next";
 
-import { PasswordForm } from "@/components/admin/password-form";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { getSiteStats } from "@/lib/db/queries";
 import { getSiteSettings } from "@/lib/site";
@@ -16,8 +15,8 @@ export async function generateMetadata() : Promise<Metadata> {
 }
 
 export default async function AdminSettingsPage() {
+  await requireUser();
   const t = await getTranslations();
-  const user = await requireUser();
   const [site, stats] = await Promise.all([getSiteSettings(), getSiteStats()]);
 
   return (
@@ -37,7 +36,8 @@ export default async function AdminSettingsPage() {
 
       <div className="mt-9 grid gap-5 xl:grid-cols-2">
         <div className="min-w-0 rounded-lg border border-line/[0.09] bg-card p-4 sm:p-5">
-          <PasswordForm email={user.email} />
+          <h2 className="border-b border-line/10 pb-3 text-sm font-medium">{t("Sign-in methods")}</h2>
+          <p className="mt-3 text-xs leading-relaxed text-muted">{t("Use a password with an authenticator code, or a passkey. To replace your password and authenticator, run npm run db:owner -- --remote --totp in a signed-out browser.")}</p>
         </div>
 
         <div className="min-w-0 rounded-lg border border-line/[0.09] bg-card p-4 sm:p-5">

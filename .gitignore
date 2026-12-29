@@ -53,3 +53,7 @@ password*.txt
 storage/
 content/seed/
 public/covers/
+*.secrets
+*.p12
+*.pfx
+*.sql.gz

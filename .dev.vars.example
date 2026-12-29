@@ -1,3 +1,5 @@
 # Workers vars for local development. Copy to .dev.vars if needed.
 # SITE_URL=https://blog.example.com
 # MAX_UPLOAD_MB=8
+ADMIN_ORIGIN=http://localhost:3000
+# Generate BLOG_AUTH_KEY with node scripts/auth-key.mjs --local

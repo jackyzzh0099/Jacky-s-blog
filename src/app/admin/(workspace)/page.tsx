@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import Link from "next/link";
 import { ArrowUpRight, Plus, Upload } from "lucide-react";
 
@@ -20,6 +21,7 @@ export async function generateMetadata() {
 }
 
 export default async function AdminDashboard() {
+  await requireUser();
   const t = await getTranslations();
   const stats = await getSiteStats();
   const recent = (await listPostsForAdmin({ perPage: 6, status: "all" })).items;

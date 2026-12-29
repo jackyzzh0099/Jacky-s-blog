@@ -8,6 +8,14 @@ A Next.js blog with a built-in publishing workspace. Write Markdown, import note
 
 [Local setup](#local-setup) · [First article](#first-article) · [Cloudflare deployment](#cloudflare-deployment) · [Troubleshooting](#troubleshooting) · [Source guide](#source-guide)
 
+## 3.1 · Admin sign-in
+
+![Sign-in options on a fresh installation](docs/owner-login.png)
+
+Sign in with your email, password and six-digit authenticator code, or use a passkey. Enroll each method separately. Admin pages and draft queries check sessions before reading private data.
+
+**Before upgrading**, back up D1 and verify Wrangler access. Migration 0003 removes legacy passwords and sessions. Migration 0004 adds authenticator enrollment. Existing owners should skip the `--create` commands below and request a new enrollment code for their environment.
+
 ## Reading long articles
 
 Article and project pages reserve space while formatting and show “Loading article”. If formatting fails, the reader displays wrapped plain text. All six heading levels scale with the text size. The smallest heading is 1.05 times the body size.
@@ -21,7 +29,7 @@ The desktop outline moves one heading at a time when the active entry reaches th
 | Reading | Responsive layout, light and dark themes, search across article and project text, categories, tags, archive, RSS and sitemap |
 | Writing | Markdown import and export, preview, drafts, featured posts, collapsible outlines, syntax highlighting, math and Mermaid diagrams |
 | Projects | Detail pages, technology stack, repository and demo links, archive status and display order |
-| Administration | Site profile, social links, image library, categories and tags, password changes and sign-in rate limits |
+| Administration | Site profile, social links, image library, categories and tags, two-factor sign-in, passkeys and rate limits |
 
 Next.js 15 App Router, React 19, TypeScript and Tailwind CSS power the interface. OpenNext packages the app for Cloudflare Workers. D1 stores posts, projects, settings, accounts and sessions. Workers KV stores images. The browser renders Markdown.
 
@@ -34,16 +42,18 @@ npm ci
 npm run db:migrate -- --local
 ```
 
-Generate a password of 12–256 characters with a password manager. Save it as one UTF-8 line outside the repository. Replace the email and file path below. On Windows, a quoted path such as `"C:\private\password.txt"` works.
+Initialize a local secret and create the sole owner with your own email. Creation prints a passkey invitation. Run the separate `--totp` command below to set up a password and authenticator.
 
 ```sh
-npm run db:owner -- --local owner@example.com "/path/to/password.txt"
+node scripts/auth-key.mjs --local
+npm run db:owner -- --local --create owner@example.com
+npm run db:owner -- --local --totp
 npm run dev
 ```
 
 1. Open the [home page](http://localhost:3000). Article and project counts should both be zero.
 2. Check [service health](http://localhost:3000/api/health). Expect `ok`, `checks.database` and `checks.media` to be `true`.
-3. [Sign in](http://localhost:3000/admin/login) with the email and password you just set. Delete the temporary password file after confirming access.
+3. [Sign in](http://localhost:3000/admin/login) and choose **Set up password and 2FAS**. Paste the invitation from `--totp`, scan the QR code with 2FAS Auth or another TOTP app, set a unique password of at least 16 characters and enter the six-digit code.
 4. Open [Settings](http://localhost:3000/admin/settings) to edit the site name, short name, tagline, description, author and contact details. The tagline becomes the home page headline. The About page uses the description. The public email field is optional.
 
 Local data lives in `.wrangler/state/`. Deleting that directory removes local accounts and content. Keep passwords, `.dev.vars`, databases and uploads out of Git.
@@ -89,16 +99,22 @@ Enter the returned values in `wrangler.jsonc`. If you choose another database na
 
 ### 2. Initialize and deploy
 
-Check your account and resource IDs and prepare a separate production password file. Commands with `--remote` write to the cloud.
+Set `vars.ADMIN_ORIGIN` in `wrangler.jsonc` to the exact HTTPS origin, such as `https://field-notes.your-subdomain.workers.dev`, with no trailing slash. Configure any custom domain first. Verify the account and resources before writing to production.
 
 ```sh
 npm run db:migrate -- --remote
-npm run db:owner -- --remote owner@example.com "/path/to/production-password.txt"
 npm run build:cloudflare
 npm run deploy
+node scripts/auth-key.mjs --remote
+npm run db:owner -- --remote --create owner@example.com
+npm run db:owner -- --remote --totp
 ```
 
-Open `/api/health`, `/admin/login` and the home page on the HTTPS domain printed by the deployment. Delete the temporary password file after signing in. For a custom domain, you can set the Worker variable `SITE_URL` to the full origin, such as `https://blog.example.com`.
+Visit `/admin/login` on the configured domain and follow the local enrollment steps. Only enter codes on your own site. Check the home page and `/api/health`. Set `SITE_URL` to the full site origin if needed.
+
+- **Password and authenticator** — Run `npm run db:owner -- --remote --totp` to enroll or replace both. Confirmation revokes prior password sessions while preserving passkeys.
+- **Passkeys** — Run `npm run db:owner -- --remote` and choose **Register a passkey**. Add `--reset` after losing a device to revoke all passkeys and sessions immediately. Replace a lost authenticator separately.
+- Invitations are single-use and expire in ten minutes. Keep invitations, QR codes and keys private. Use `--local` for development. The key script stores `BLOG_AUTH_KEY` in the ignored local `.dev.vars` or a Worker Secret. Replacing that key requires fresh password and authenticator enrollment.
 
 ### 3. Update the site
 
@@ -109,8 +125,8 @@ After code changes, run `npm run typecheck` and `npm run build:cloudflare`. Test
 | Symptom | What to check |
 | --- | --- |
 | Missing tables | Verify the D1 binding and run migrations for the intended environment with `--local` or `--remote` |
-| Sign-in fails | Enable JavaScript and use HTTPS, localhost or 127.0.0.1. Check the account environment. After repeated failures, wait for the interval shown on screen |
-| Forgotten password | Run the appropriate `db:owner` command with the exact existing email, a fresh password file and `--reset` at the end. Existing sessions are revoked |
+| Sign-in fails | Enable JavaScript and use HTTPS or localhost. Verify ADMIN_ORIGIN and the phone clock. Check the account environment. After repeated failures, wait for the interval shown on screen |
+| Forgotten password | Use `--totp` for the target environment and enroll again |
 | Images fail to load | Check `media` in the health response and verify the `MEDIA` binding. The default upload limit is 8 MB |
 | Deployment rejects placeholder IDs | Supply your own D1 and KV IDs, rebuild and deploy |
 | Windows build path error | Set `BLOG_BUILD_STAGE_DIR` to a writable temporary directory without apostrophes or hash signs, or build inside WSL |

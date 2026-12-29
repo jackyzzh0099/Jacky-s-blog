@@ -6,16 +6,16 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { run, one } from "./db/client";
-import type { UserRow } from "./db/queries";
-import { findUserByEmail } from "./db/queries";
-import { sha256, verifyPassword } from "./password";
 
-export const SESSION_COOKIE = "jb_session";
-const SESSION_TTL_DAYS = 7;
+import { SESSION_COOKIE, TOKEN_FORMAT, cookieOptions } from "./session-cookie";
 
+export function sha256(value: string): string {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+const SESSION_MS = 12 * 60 * 60 * 1000;
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 8;
-const DUMMY_HASH = "pbkdf2-v1:" + "0".repeat(32) + ":" + "0".repeat(64);
 
 export async function takeLoginAttempt(ip: string): Promise<number> {
   const now = Date.now();
@@ -54,31 +54,23 @@ export interface SessionUser {
   role: string;
 }
 
-export async function createSession(
-  user: UserRow,
-  userAgent: string | null,
-): Promise<void> {
+
+export async function createSession(method: "passkey" | "mfa", credentialId: string, userAgent: string | null) {
   const token = crypto.randomBytes(32).toString("base64url");
   const now = new Date();
-  const expires = new Date(now.getTime() + SESSION_TTL_DAYS * 864e5);
-
-  await run(
-    `INSERT INTO sessions (token_hash, user_id, user_agent, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    [sha256(token), user.id, userAgent, now.toISOString(), expires.toISOString()],
+  const expires = new Date(now.getTime() + SESSION_MS);
+  const [column, table] = method === "passkey" ? ["passkey_id", "passkeys"] : ["mfa_id", "owner_mfa"];
+  const inserted = await run(
+    `INSERT INTO sessions (token_hash, user_id, ${column}, user_agent, created_at, expires_at)
+     SELECT ?, u.id, p.id, ?, ?, ? FROM ${table} p JOIN users u ON p.user_id = u.id
+     WHERE p.id = ? AND u.role = 'owner'`,
+    [sha256(token), userAgent?.slice(0, 512) ?? null, now.toISOString(), expires.toISOString(), credentialId],
   );
-
+  if (inserted.meta.changes !== 1) throw new Error("Credential unavailable");
+  await run("DELETE FROM sessions WHERE expires_at <= ?", [now.toISOString()]);
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires,
-  });
-
-  // Opportunistic cleanup of expired sessions.
-  await run(`DELETE FROM sessions WHERE expires_at < ?`, [now.toISOString()]);
+  jar.set(SESSION_COOKIE, token, { ...cookieOptions, expires });
+  jar.delete("jb_session");
 }
 
 export async function destroySession(): Promise<void> {
@@ -87,18 +79,22 @@ export async function destroySession(): Promise<void> {
   if (token) {
     await run(`DELETE FROM sessions WHERE token_hash = ?`, [sha256(token)]);
   }
-  jar.delete(SESSION_COOKIE);
+  jar.set(SESSION_COOKIE, "", { ...cookieOptions, maxAge: 0 });
 }
 
 /** Resolves the current user from the session cookie. */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
+  if (!token || !TOKEN_FORMAT.test(token)) return null;
 
   return one<SessionUser>(
     `SELECT u.id, u.email, u.name, u.role FROM users u
-     JOIN sessions s ON s.user_id = u.id WHERE s.token_hash = ? AND s.expires_at > ?`,
+     JOIN sessions s ON s.user_id = u.id
+     LEFT JOIN passkeys p ON p.id = s.passkey_id AND p.user_id = u.id
+     LEFT JOIN owner_mfa m ON m.id = s.mfa_id AND m.user_id = u.id
+     WHERE u.role = 'owner' AND s.token_hash = ? AND s.expires_at > ?
+       AND ((p.id IS NOT NULL AND s.mfa_id IS NULL) OR (m.id IS NOT NULL AND s.passkey_id IS NULL))`,
     [sha256(token), new Date().toISOString()],
   );
 });
@@ -115,13 +111,4 @@ export async function assertUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) throw new Error("Unauthorized");
   return user;
-}
-
-export async function authenticate(
-  email: string,
-  password: string,
-): Promise<UserRow | null> {
-  const user = await findUserByEmail(email);
-  const valid = verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
-  return valid ? user : null;
 }

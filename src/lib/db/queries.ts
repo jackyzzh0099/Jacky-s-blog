@@ -1,6 +1,7 @@
+import { assertUser } from "../auth";
 import { formatDateISO as localCalendarDate } from "../utils";
 import { cache } from "react";
-import { all, batch, cloudflareEnv, one, prepare, run } from "./client";
+import { all, batch, one, prepare, run } from "./client";
 import type {
   ActivityEntry,
   Category,
@@ -173,6 +174,7 @@ function placementSQL(scope: Placement) {
 export type OrderItem = { id: string; title: string; cover: string | null; archived?: number };
 
 export async function orderItems(scope: Placement | "projects") {
+  await assertUser();
   if (scope === "projects") {
     return all<OrderItem>(`SELECT id,title,cover,status='archived' AS archived FROM projects
       ORDER BY archived, sort_order, COALESCE(updated_at,created_at) DESC, id`);
@@ -189,6 +191,7 @@ export async function listPosts(
     sort?: "newest" | "updated" | Placement;
   } = {},
 ): Promise<Paginated<PostSummary>> {
+  if (query.status && query.status !== "published") await assertUser();
   const perPage = Math.min(50, Math.max(1, query.perPage ?? 9));
   const { clause, params } = buildPostFilter(query);
 
@@ -224,6 +227,7 @@ export async function listPosts(
 }
 
 const findPostBySlug = cache(async (slug: string, includeDrafts: boolean): Promise<Post | null> => {
+  if (includeDrafts) await assertUser();
   const visibility = includeDrafts ? "" : "AND p.status = 'published'";
   const row = await one<PostJoinRow>(`${POST_SELECT} WHERE p.slug = ? ${visibility}`, [slug]);
   return row ? (await hydrate([row]))[0] ?? null : null;
@@ -237,6 +241,7 @@ export function getPostBySlug(
 }
 
 export async function getPostById(id: string): Promise<Post | null> {
+  await assertUser();
   const row = await one<PostJoinRow>(`${POST_SELECT} WHERE p.id = ?`, [id]);
   return row ? ((await hydrate([row]))[0] ?? null) : null;
 }
@@ -409,6 +414,7 @@ export const getProjectBySlug = cache(async (slug: string): Promise<Project | nu
 });
 
 export async function getProjectById(id: string): Promise<Project | null> {
+  await assertUser();
   const row = await one<ProjectRow>(`SELECT * FROM projects WHERE id = ?`, [id]);
   return row ? mapProject(row) : null;
 }
@@ -431,6 +437,7 @@ export async function getSiteStats(): Promise<SiteStats> {
 }
 
 export async function listRecentActivity(limit = 6, includeDrafts = false): Promise<ActivityEntry[]> {
+  if (includeDrafts) await assertUser();
   const posts = (await all<{
     id: string;
     slug: string;
@@ -664,6 +671,7 @@ export async function searchEverything(rawQuery: string, limit = 12): Promise<Se
 /* ── Media ─────────────────────────────────────────────────────────────────── */
 
 export async function listMedia(query = ""): Promise<MediaItem[]> {
+  await assertUser();
   if (query.trim()) {
     const like = `%${query.trim()}%`;
     return await all<MediaItem>(
@@ -733,35 +741,4 @@ export async function writeSettings(values: Record<string, string>): Promise<voi
       ),
     ),
   );
-}
-
-/* ── Users / auth ──────────────────────────────────────────────────────────── */
-
-export interface UserRow {
-  id: string;
-  email: string;
-  name: string;
-  password_hash: string;
-  role: string;
-  created_at: string;
-}
-
-export async function findUserByEmail(email: string): Promise<UserRow | null> {
-  return (
-    await one<UserRow>(`SELECT * FROM users WHERE email = ?`, [
-      email.trim().toLowerCase(),
-    ]) ?? null
-  );
-}
-
-export async function findUserById(id: string): Promise<UserRow | null> {
-  return await one<UserRow>(`SELECT * FROM users WHERE id = ?`, [id]) ?? null;
-}
-
-export async function updatePassword(id: string, previousHash: string, nextHash: string): Promise<boolean> {
-  const [updated] = await cloudflareEnv().DB.batch([
-    prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", [nextHash, id, previousHash]),
-    prepare("DELETE FROM sessions WHERE user_id = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)", [id, id, nextHash]),
-  ]);
-  return updated.meta.changes === 1;
 }

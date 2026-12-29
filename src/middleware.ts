@@ -1,27 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, TOKEN_FORMAT } from "./lib/session-cookie";
 
-/**
- * Coarse gate for the workspace: presence of a session cookie.
- * The authoritative check (does this token exist, is it expired, who is it?)
- * happens in the workspace layout and login page. Always let the login
- * page validate the cookie so a revoked session cannot cause a loop.
- */
+// Fast rejection only. Each page and protected query independently checks D1.
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-
-  if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
-    const token = request.cookies.get("jb_session")?.value;
-    if (!token) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/admin/login";
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
-  }
-
-  return NextResponse.next();
+  const token = request.cookies.get(SESSION_COOKIE)?.value ?? "";
+  const response = request.nextUrl.pathname !== "/admin/login" && !TOKEN_FORMAT.test(token)
+    ? NextResponse.redirect(new URL("/admin/login", request.url))
+    : NextResponse.next();
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  return response;
 }
 
-export const config = {
-  matcher: ["/admin/:path*"],
-};
+export const config = { matcher: ["/admin/:path*"] };

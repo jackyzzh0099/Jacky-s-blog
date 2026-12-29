@@ -8,6 +8,14 @@
 
 [本地启动](#本地启动) · [第一篇文章](#第一篇文章) · [部署到 Cloudflare](#部署到-cloudflare) · [排查问题](#排查问题) · [源码导航](#源码导航)
 
+## 3.1 · 后台登录
+
+![空站后台登录页，支持密码加动态验证码和通行密钥](docs/owner-login.png)
+
+日常登录可使用邮箱、密码和六位动态验证码，也可以直接用通行密钥。两种方式分别绑定。后台页面和涉及草稿的查询都会先验证会话。
+
+**从旧版本升级前**，请备份 D1 并确认 Wrangler 有管理权限。迁移 0003 会删除旧密码字段并注销旧会话，0004 增加验证器绑定。已有站长请跳过下文的 `--create` 命令，按自己的环境申请新的绑定码。
+
 ## 长文阅读
 
 文章和项目详情页在排版期间显示「文章加载中」，为正文预留空间。排版失败时会显示可换行的纯文本。六级标题随正文字号一起缩放，最小一级为正文的 1.05 倍。
@@ -21,7 +29,7 @@
 | 阅读 | 响应式首页、深浅主题、全文检索入口、分类与标签、时间归档、RSS、站点地图 |
 | 写作 | Markdown 导入与导出、预览、草稿、精选、可折叠目录、代码高亮、公式、Mermaid 图表 |
 | 项目 | 独立详情页、技术栈、仓库与演示链接、归档状态、展示排序 |
-| 管理 | 站点资料、社交链接、图片库、分类与标签管理、密码修改、登录频率限制 |
+| 管理 | 站点资料、社交链接、图片库、分类与标签管理、双重验证、通行密钥、登录频率限制 |
 
 前端使用 Next.js 15 App Router、React 19、TypeScript 和 Tailwind CSS。OpenNext 将应用打包为 Cloudflare Worker。D1 保存文章、项目、设置、账号和会话，Workers KV 保存图片，浏览器负责 Markdown 渲染。
 
@@ -34,16 +42,18 @@ npm ci
 npm run db:migrate -- --local
 ```
 
-用密码管理器生成 12–256 个字符的密码，另存到仓库外的 UTF-8 单行文件。把下面的邮箱和路径换成自己的值。Windows 路径可以写成 `"C:\private\password.txt"`。
+初始化本机密钥并创建唯一的站长账号。把邮箱换成自己的。创建命令输出的是通行密钥注册码。如果想先用密码登录，请继续执行下面的 `--totp` 命令。
 
 ```sh
-npm run db:owner -- --local owner@example.com "/path/to/password.txt"
+node scripts/auth-key.mjs --local
+npm run db:owner -- --local --create owner@example.com
+npm run db:owner -- --local --totp
 npm run dev
 ```
 
 1. 打开 [首页](http://localhost:3000)，首次运行时文章和项目数应为 0。
 2. 在 [健康检查](http://localhost:3000/api/health) 确认 `ok`、`checks.database` 和 `checks.media` 均为 `true`。
-3. 打开 [登录页](http://localhost:3000/admin/login)，输入刚创建的邮箱和密码。登录成功后删除临时密码文件。
+3. 打开 [登录页](http://localhost:3000/admin/login)，选择「设置密码和 2FAS」，粘贴`--totp` 生成的绑定码。用 2FAS Auth 或其他 TOTP 验证器扫码，设置至少 16 位的独立密码，输入六位动态码完成登录。
 4. 在 [设置](http://localhost:3000/admin/settings) 修改站名、简称、标语、简介、作者和联系方式。标语显示在首页大标题，简介也会用于关于页。公开邮箱可以留空。
 
 本地数据位于 `.wrangler/state/`。删除该目录会丢失本地内容和账号。不要提交密码文件、`.dev.vars`、数据库或上传文件。
@@ -89,16 +99,22 @@ npx wrangler kv namespace create MEDIA
 
 ### 2. 初始化云端并上线
 
-确认账号和资源 ID，准备单独的云端密码文件，再执行以下命令。`--remote` 会直接写入云端。
+将 `wrangler.jsonc` 中的 `vars.ADMIN_ORIGIN` 改为你的 HTTPS 站点来源，例如 `https://field-notes.your-subdomain.workers.dev`，末尾不加斜杠。核对资源和账号，以下命令会写入云端。若使用自定义域名，请先配置该域名。
 
 ```sh
 npm run db:migrate -- --remote
-npm run db:owner -- --remote owner@example.com "/path/to/production-password.txt"
 npm run build:cloudflare
 npm run deploy
+node scripts/auth-key.mjs --remote
+npm run db:owner -- --remote --create owner@example.com
+npm run db:owner -- --remote --totp
 ```
 
-用部署输出的 HTTPS 域名访问 `/api/health`、`/admin/login` 和首页。确认登录后删除临时文件。如使用自定义域名，可将 Worker 变量 `SITE_URL` 设为完整站点地址，例如 `https://blog.example.com`。
+在部署域名打开 `/admin/login`，按本地步骤完成绑定。只在自己的域名上输入注册码。检查首页和 `/api/health`。可将 `SITE_URL` 设置为完整的站点来源。
+
+- **密码和验证器**　用 `npm run db:owner -- --remote --totp` 绑定或更换。确认新动态码后，旧密码会话失效，已注册的通行密钥保持有效。
+- **通行密钥**　运行 `npm run db:owner -- --remote`，在登录页选择「注册通行密钥」。遗失设备时加 `--reset` 会立即撤销所有通行密钥和会话。若验证器也遗失，请另行更换。
+- 注册码 10 分钟内有效，只可使用一次。请保密注册码、二维码和密钥。开发环境使用 `--local`。主密钥 `BLOG_AUTH_KEY` 在本地写入未提交的 `.dev.vars`，线上写入 Worker Secret。请勿手动覆盖，变更后需要重绑密码和验证器。
 
 ### 3. 后续更新
 
@@ -109,8 +125,8 @@ npm run deploy
 | 现象 | 检查方法 |
 | --- | --- |
 | 提示缺少数据表 | 确认迁移命令使用正确的 `--local` 或 `--remote`，并核对 D1 绑定 |
-| 登录失败 | 启用 JavaScript，使用 HTTPS、localhost 或 127.0.0.1。核对账号所在环境。短时间多次失败后按界面提示等待 |
-| 忘记密码 | 使用原邮箱和新密码文件，给对应环境的 `db:owner` 命令末尾加 `--reset`。重置后原会话失效 |
+| 登录失败 | 启用 JavaScript，使用 HTTPS 或 localhost，检查 ADMIN_ORIGIN 和手机时钟。核对账号所在环境。短时间多次失败后按界面提示等待 |
+| 忘记密码 | 用对应环境的 `--totp` 命令重绑密码与验证器 |
 | 图片无法加载 | 检查健康接口的 `media` 项和 `MEDIA` 绑定。默认上传上限为 8 MB |
 | 部署提示占位 ID | 在配置中填入自己的 D1 和 KV ID，重新构建后部署 |
 | Windows 打包路径报错 | 将 `BLOG_BUILD_STAGE_DIR` 指向不含单引号和井号的可写临时目录，或在 WSL 内构建 |

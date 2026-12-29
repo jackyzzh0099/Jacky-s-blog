@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import type { Metadata } from "next";
 
 import { ProjectForm } from "@/components/admin/project-form";
@@ -9,6 +10,7 @@ export async function generateMetadata() : Promise<Metadata> {
   return { title: t("New project") };
 }
 
-export default function NewProjectPage() {
+export default async function NewProjectPage() {
+  await requireUser();
   return <ProjectForm initial={null} />;
 }
